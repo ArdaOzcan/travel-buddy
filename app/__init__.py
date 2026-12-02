@@ -18,10 +18,10 @@ def create_app():
             with conn.cursor() as cur:
                 # Destinations for dropdown
                 cur.execute("""
-                    SELECT d.destination_id, d.city, c.name AS country_name
+                    SELECT d.destination_id, d.name AS name, c.name AS country_name
                     FROM Destination d
                     JOIN Country c ON d.country_id = c.country_id
-                    ORDER BY c.name, d.city;
+                    ORDER BY c.name, d.name;
                 """)
                 destinations = cur.fetchall()
 
@@ -30,11 +30,11 @@ def create_app():
                     cur.execute(
                         """
                         SELECT t.trip_id, t.traveler_name, t.start_date, t.end_date,
-                               t.travel_style, d.city, c.name AS country_name
+                               t.travel_style, d.name, c.name AS country_name
                         FROM Trip t
                         JOIN Destination d ON t.destination_id = d.destination_id
                         JOIN Country c ON d.country_id = c.country_id
-                        WHERE d.city ILIKE %s
+                        WHERE d.name ILIKE %s
                         ORDER BY t.start_date ASC;
                     """,
                         (f"%{city_filter}%",),
@@ -42,7 +42,7 @@ def create_app():
                 else:
                     cur.execute("""
                         SELECT t.trip_id, t.traveler_name, t.start_date, t.end_date,
-                               t.travel_style, d.city, c.name AS country_name
+                               t.travel_style, d.name, c.name AS country_name
                         FROM Trip t
                         JOIN Destination d ON t.destination_id = d.destination_id
                         JOIN Country c ON d.country_id = c.country_id

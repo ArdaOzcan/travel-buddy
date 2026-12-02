@@ -6,9 +6,21 @@ CREATE TABLE Country (
 
 CREATE TABLE Destination (
     destination_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    country_id INT NOT NULL REFERENCES Country(country_id) ON DELETE RESTRICT,
-    city VARCHAR(100) NOT NULL,
-    region VARCHAR(100)
+    country_id     INT NOT NULL,
+    name           VARCHAR(100) NOT NULL,
+    region         VARCHAR(100),                     -- state or province
+    latitude       DECIMAL(9,6) NOT NULL,
+    longitude      DECIMAL(9,6) NOT NULL,
+
+    CONSTRAINT fk_destination_country
+        FOREIGN KEY (country_id) REFERENCES Country (country_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT uq_destination_country_name
+        UNIQUE (country_id, name),
+    CONSTRAINT chk_destination_latitude
+        CHECK (latitude BETWEEN -90 AND 90),
+    CONSTRAINT chk_destination_longitude
+        CHECK (longitude BETWEEN -180 AND 180)
 );
 
 CREATE TABLE Trip (
@@ -22,17 +34,27 @@ CREATE TABLE Trip (
     CONSTRAINT chk_trip_dates CHECK (end_date >= start_date)
 );
 
--- Seed sample data
-INSERT INTO Country (name, iso2) VALUES
-    ('Turkey', 'TR'),
-    ('Poland', 'PL'),
-    ('Hungary', 'HU');
+CREATE TABLE Match (
+    match_id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    requester_trip_id INT NOT NULL,
+    target_trip_id    INT NOT NULL,
+    status            VARCHAR(10) NOT NULL DEFAULT 'pending',
+    created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    responded_at      TIMESTAMP,                     -- set when the target trip owner accepts or rejects
 
-INSERT INTO Destination (country_id, city, region) VALUES
-    (1, 'Istanbul', 'Marmara'),
-    (2, 'Krakow', 'Lesser Poland'),
-    (3, 'Budapest', 'Central Hungary');
+    CONSTRAINT fk_match_requester_trip
+        FOREIGN KEY (requester_trip_id) REFERENCES Trip (trip_id)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_match_target_trip
+        FOREIGN KEY (target_trip_id) REFERENCES Trip (trip_id)
+        ON DELETE CASCADE,
+    CONSTRAINT uq_match_trip_pair
+        UNIQUE (requester_trip_id, target_trip_id),
+    CONSTRAINT chk_match_no_self_match
+        CHECK (requester_trip_id <> target_trip_id),
+    CONSTRAINT chk_match_status
+        CHECK (status IN ('pending', 'accepted', 'rejected')),
+    CONSTRAINT chk_match_responded_at
+        CHECK (responded_at IS NULL OR responded_at >= created_at)
+);
 
-INSERT INTO Trip (destination_id, traveler_name, start_date, end_date, travel_style) VALUES
-    (1, 'Arda', '2026-12-10', '2026-12-15', 'backpacking'),
-    (2, 'Mert', '2026-12-12', '2026-12-18', 'budget');

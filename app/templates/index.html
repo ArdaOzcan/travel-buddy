@@ -28,7 +28,7 @@
     <input type="text" name="traveler_name" placeholder="Traveler name" required>
     <select name="destination_id" required>
       {% for d in destinations %}
-        <option value="{{ d.destination_id }}">{{ d.city }}, {{ d.country_name }}</option>
+        <option value="{{ d.destination_id }}">{{ d.name }}, {{ d.country_name }}</option>
       {% endfor %}
     </select>
     <input type="date" name="start_date" required>
