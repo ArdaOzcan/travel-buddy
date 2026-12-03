@@ -12,6 +12,13 @@ INSERT INTO Trip (destination_id, traveler_name, start_date, end_date, travel_st
     (1, 'Arda', '2026-12-10', '2026-12-15', 'backpacking'),
     (2, 'Mert', '2026-12-12', '2026-12-18', 'budget');
 
+INSERT INTO Interest (name, description) VALUES
+    ('Architecture', 'Discovering historic buildings, bridges, and modern cityscapes.'),
+    ('Road Trips', 'Driving scenic routes and exploring small towns along the way.'),
+    ('Festivals & Events', 'Joining local cultural festivals, parades, and seasonal events.'),
+    ('Hiking', 'Exploring mountain trails, national parks, and scenic nature routes.'),
+    ('Museums', 'Visiting art galleries, history museums, and cultural exhibitions.');
+
 
 
 -- Sample data: "User"                 Owner: Mert Yaşar
