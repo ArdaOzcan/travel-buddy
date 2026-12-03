@@ -1,4 +1,4 @@
--- Table: Activity  Owner: Kayra Sungur İşler
+-- Table: Activity  Owner: Sungur Kayra İşler
 
 
 CREATE TABLE Activity (
