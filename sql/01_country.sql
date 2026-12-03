@@ -1,0 +1,7 @@
+-- Table:   Owner: 
+
+CREATE TABLE Country (
+    country_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    iso2 CHAR(2) NOT NULL UNIQUE
+);
