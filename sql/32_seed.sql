@@ -41,7 +41,12 @@ VALUES
     ('akkayabasar@example.com',      '$2b$12$a.l0IjLKquaEh542ZQ60QurWA6MkgGjQSFjB032DJZQaPr7pgSfIG', 'user',  'suspended', 'Başar',   'Akkaya',    '1991-10-25', 'male',   NULL, 'English', 'luxury', '2026-07-03 13:37');
 
 
-
+INSERT INTO UserInterest (user_id, interest_id) VALUES
+    (1,1),
+    (1,3),
+    (2,1),
+    (2,2),
+    (2,5);
 
 
     -- Sample data: Review                 Owner: Mert Yaşar
