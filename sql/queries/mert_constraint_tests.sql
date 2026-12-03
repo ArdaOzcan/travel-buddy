@@ -21,7 +21,7 @@ VALUES ('x', 'No', 'Email');
 \echo '--- 5) Rating 6 -> CHECK (rating BETWEEN 1 AND 5)'
 INSERT INTO Review (reviewer_id, reviewed_user_id, rating)
 VALUES ((SELECT user_id FROM "User" WHERE email = 'can.demir@example.com'),
-        (SELECT user_id FROM "User" WHERE email = 'lena.schmidt@example.com'), 6);
+        (SELECT user_id FROM "User" WHERE email = 'hakanozcn@example.com'), 6);
 
 \echo '--- 6) Reviewing yourself -> CHECK chk_review_not_self'
 INSERT INTO Review (reviewer_id, reviewed_user_id, rating)
