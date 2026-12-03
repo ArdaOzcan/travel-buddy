@@ -25,7 +25,7 @@
 
   <h2>Create Trip</h2>
   <form class="grid" method="POST" action="{{ url_for('create_trip') }}">
-    <input type="text" name="traveler_name" placeholder="Traveler name" required>
+    <input type="email" name="traveler_email" placeholder="Traveler e-mail" required>
     <select name="destination_id" required>
       {% for d in destinations %}
         <option value="{{ d.destination_id }}">{{ d.name }}, {{ d.country_name }}</option>

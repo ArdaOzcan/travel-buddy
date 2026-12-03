@@ -29,23 +29,28 @@ def create_app():
                 if city_filter:
                     cur.execute(
                         """
-                        SELECT t.trip_id, t.traveler_name, t.start_date, t.end_date,
+                        SELECT t.trip_id, u.first_name || ' ' || u.last_name AS traveler_name,
+                               t.start_date, t.end_date,
                                t.travel_style, d.name, c.name AS country_name
                         FROM Trip t
+                        JOIN "User" u ON t.user_id = u.user_id
                         JOIN Destination d ON t.destination_id = d.destination_id
                         JOIN Country c ON d.country_id = c.country_id
-                        WHERE d.name ILIKE %s
+                        WHERE t.visibility = 'public' AND d.name ILIKE %s
                         ORDER BY t.start_date ASC;
                     """,
                         (f"%{city_filter}%",),
                     )
                 else:
                     cur.execute("""
-                        SELECT t.trip_id, t.traveler_name, t.start_date, t.end_date,
+                        SELECT t.trip_id, u.first_name || ' ' || u.last_name AS traveler_name,
+                               t.start_date, t.end_date,
                                t.travel_style, d.name, c.name AS country_name
                         FROM Trip t
+                        JOIN "User" u ON t.user_id = u.user_id
                         JOIN Destination d ON t.destination_id = d.destination_id
                         JOIN Country c ON d.country_id = c.country_id
+                        WHERE t.visibility = 'public'
                         ORDER BY t.start_date ASC;
                     """)
                 trips = cur.fetchall()
@@ -61,25 +66,30 @@ def create_app():
 
     @app.route("/trips", methods=["POST"])
     def create_trip():
-        traveler_name = request.form.get("traveler_name", "").strip()
+        traveler_email = request.form.get("traveler_email", "").strip().lower()
         destination_id = request.form.get("destination_id", "").strip()
         start_date = request.form.get("start_date", "").strip()
         end_date = request.form.get("end_date", "").strip()
         travel_style = request.form.get("travel_style", "budget").strip()
 
-        if not all([traveler_name, destination_id, start_date, end_date]):
+        if not all([traveler_email, destination_id, start_date, end_date]):
             flash("All fields are required.", "error")
             return redirect(url_for("index"))
 
         conn = get_db_connection()
         try:
             with conn.cursor() as cur:
+                cur.execute('SELECT user_id FROM "User" WHERE email = %s;', (traveler_email,))
+                user = cur.fetchone()
+                if user is None:
+                    flash("No user with this e-mail.", "error")
+                    return redirect(url_for("index"))
                 cur.execute(
                     """
-                    INSERT INTO Trip (destination_id, traveler_name, start_date, end_date, travel_style)
+                    INSERT INTO Trip (user_id, destination_id, start_date, end_date, travel_style)
                     VALUES (%s, %s, %s, %s, %s);
                 """,
-                    (destination_id, traveler_name, start_date, end_date, travel_style),
+                    (user["user_id"], destination_id, start_date, end_date, travel_style),
                 )
             conn.commit()
             flash("Trip added!", "success")
