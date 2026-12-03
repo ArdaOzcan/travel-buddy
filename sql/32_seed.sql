@@ -72,3 +72,6 @@ FROM (VALUES
 ) AS v(reviewer_email, reviewed_email, rating, comment, created_at)
 JOIN "User" reviewer ON reviewer.email = v.reviewer_email
 JOIN "User" reviewed ON reviewed.email = v.reviewed_email;
+
+INSERT INTO Match (requester_trip_id, target_trip_id, status, responded_at) VALUES
+(1, 2, 'accepted', CURRENT_TIMESTAMP);
