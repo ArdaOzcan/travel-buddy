@@ -6,7 +6,7 @@ CREATE TABLE UserInterest (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, interest_id),
     FOREIGN KEY (user_id) 
-      REFERENCES User(user_id)
+      REFERENCES "User"(user_id)
       ON DELETE CASCADE,
     FOREIGN KEY (interest_id) 
       REFERENCES Interest(interest_id) 
