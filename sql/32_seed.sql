@@ -15,10 +15,6 @@ INSERT INTO Interest (name, description) VALUES
     ('Hiking', 'Exploring mountain trails, national parks, and scenic nature routes.'),
     ('Museums', 'Visiting art galleries, history museums, and cultural exhibitions.');
 
-INSERT INTO Trip (destination_id, traveler_name, start_date, end_date, travel_style) VALUES
-    (1, 'Arda', '2026-12-10', '2026-12-15', 'backpacking'),
-    (2, 'Mert', '2026-12-12', '2026-12-18', 'budget');
-
 -- Sample data: "User"                 Owner: Mert Yaşar
 -- Demo password for every account: Password123!  (stored as a bcrypt hash)
 -- 2 admins, 8 active travelers, 1 passive and 1 suspended account
@@ -73,5 +69,44 @@ FROM (VALUES
 JOIN "User" reviewer ON reviewer.email = v.reviewer_email
 JOIN "User" reviewed ON reviewed.email = v.reviewed_email;
 
+-- Sample data: Trip                   Owner: Özgür Özcan
+-- Trips must come after "User" because every trip has an owner (user_id).
+-- Users and destinations are found by e-mail and name, so the file does not depend on generated ids.
+-- Trips 1 and 2 overlap in Istanbul, so the accepted Match (1, 2) below is a realistic pair.
+-- Trip 1 belongs to Arda (user 2) and trip 2 to Mert (user 1), as in the old sample data,
+-- because arda_crud.sql uses these ids. Trip 7 also overlaps in Istanbul and is not matched,
+-- so the matching search (Q-01) for trip 1 has a candidate.
+INSERT INTO Trip (user_id, destination_id, start_date, end_date, budget, travel_style, visibility)
+SELECT u.user_id, d.destination_id, v.start_date::DATE, v.end_date::DATE, v.budget, v.travel_style, v.visibility
+FROM (VALUES
+    (1, 'ozcanar23@itu.edu.tr',      'Istanbul', '2026-12-10', '2026-12-15',  800.00, 'backpacking', 'public'),
+    (2, 'yasarm23@itu.edu.tr',       'Istanbul', '2026-12-12', '2026-12-18', 1200.00, 'budget',      'public'),
+    (3, 'mehmet.ozturk@example.com', 'Krakow',   '2027-01-05', '2027-01-12', 1500.00, 'comfort',     'public'),
+    (4, 'zeynep.arslan@example.com', 'Krakow',   '2027-01-08', '2027-01-14',  600.00, 'budget',      'public'),
+    (5, 'hakanozcn@example.com',     'Budapest', '2026-08-01', '2026-08-10',     NULL, 'adventure',   'public'),
+    (6, 'ilkaytopcu@example.com',    'Budapest', '2026-08-03', '2026-08-09',  900.00, 'backpacking', 'private'),
+    (7, 'ayse.yilmaz@example.com',   'Istanbul', '2026-12-11', '2026-12-14',  700.00, 'comfort',     'public')
+) AS v(ord, email, city, start_date, end_date, budget, travel_style, visibility)
+JOIN "User" u ON u.email = v.email
+JOIN Destination d ON d.name = v.city
+ORDER BY v.ord;
+
 INSERT INTO Match (requester_trip_id, target_trip_id, status, responded_at) VALUES
 (1, 2, 'accepted', CURRENT_TIMESTAMP);
+
+-- Sample data: Report                 Owner: Özgür Özcan
+-- Three open reports point at the same user, so Q-05 has a result.
+-- Admin notes are written only on resolved reports (Section 7 of Milestone 2).
+INSERT INTO Report (reporter_id, reported_user_id, reason, description, status, admin_notes, handled_by, created_at)
+SELECT reporter.user_id, reported.user_id, v.reason, v.description, v.status, v.admin_notes, admin.user_id, v.created_at::TIMESTAMP
+FROM (VALUES
+    ('ilkaytopcu@example.com',    'akkayabasar@example.com', 'harassment',   'Kept asking me to pay for everything.',   'resolved',  'Account suspended after repeated complaints.', 'yasarm23@itu.edu.tr', '2026-09-10 10:15'),
+    ('zeynep.arslan@example.com', 'akkayabasar@example.com', 'inappropriate_content', 'Profile photo is offensive.',    'open',      NULL, NULL,                   '2026-11-03 14:20'),
+    ('can.demir@example.com',     'akkayabasar@example.com', 'fake_profile', 'Profile photo belongs to someone else.',  'open',      NULL, NULL,                   '2026-11-05 09:40'),
+    ('mehmet.ozturk@example.com', 'akkayabasar@example.com', 'fake_profile', 'Claims to be a licensed tour guide.',     'open',      NULL, NULL,                   '2026-11-07 18:05'),
+    ('ayse.yilmaz@example.com',   'kuki@example.com',        'other',        'Did not answer my match request.',        'dismissed', NULL,                           'ozcanar23@itu.edu.tr', '2026-10-21 16:30')
+) AS v(reporter_email, reported_email, reason, description, status, admin_notes, admin_email, created_at)
+JOIN "User" reporter ON reporter.email = v.reporter_email
+JOIN "User" reported ON reported.email = v.reported_email
+LEFT JOIN "User" admin ON admin.email = v.admin_email
+ORDER BY v.created_at::TIMESTAMP;
