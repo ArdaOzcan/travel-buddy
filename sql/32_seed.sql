@@ -1,7 +1,7 @@
-INSERT INTO Country (name, iso2) VALUES
-    ('Turkey', 'TR'),
-    ('Poland', 'PL'),
-    ('Hungary', 'HU');
+INSERT INTO Country (name, iso2_code, iso3_code) VALUES
+    ('Turkey', 'TR', 'TUR'),
+    ('Poland', 'PL', 'POL'),
+    ('Hungary', 'HU', 'HUN');
 
 INSERT INTO Destination (country_id, name, region, latitude, longitude) VALUES
     (1, 'Istanbul', 'Marmara',         41.008200, 28.978400),
