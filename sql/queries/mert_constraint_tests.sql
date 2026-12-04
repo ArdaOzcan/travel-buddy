@@ -1,4 +1,6 @@
 -- Constraint tests: "User" and Review   Owner: Mert Yaşar
+-- Enter to psql: docker compose exec db psql -U postgres -d travel_buddy
+-- Exit from psql: \q
 -- Run inside psql:  \i /docker-entrypoint-initdb.d/queries/mert_constraint_tests.sql
 -- Every INSERT below is wrong on purpose. Each one must fail with an ERROR.
 

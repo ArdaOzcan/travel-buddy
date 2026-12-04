@@ -1,4 +1,6 @@
 -- CRUD demo: "User" and Review        Owner: Mert Yaşar
+-- Enter to psql: docker compose exec db psql -U postgres -d travel_buddy
+-- Exit from psql: \q
 -- Run inside psql:  \i /docker-entrypoint-initdb.d/queries/mert_crud_demo.sql
 -- Everything runs in one transaction and is rolled back at the end,
 -- so the sample data is unchanged after the demo.
