@@ -119,11 +119,6 @@ WHERE my_t.trip_id = 1
          OR (m.requester_trip_id = other_t.trip_id AND m.target_trip_id = my_t.trip_id)
   )
 GROUP BY other_t.trip_id,
-         other_u.user_id,
-         other_u.first_name,
-         other_u.last_name,
-         other_t.start_date,
-         other_t.end_date,
-         other_t.travel_style
+         other_u.user_id
 ORDER BY shared_interest_count DESC, other_t.start_date ASC
 LIMIT 20;
