@@ -91,9 +91,6 @@ JOIN "User" u ON u.email = v.email
 JOIN Destination d ON d.name = v.city
 ORDER BY v.ord;
 
-INSERT INTO Match (requester_trip_id, target_trip_id, status, responded_at) VALUES
-(1, 2, 'accepted', CURRENT_TIMESTAMP);
-
 -- Sample data: Report                 Owner: Özgür Özcan
 -- Three open reports point at the same user, so Q-05 has a result.
 -- Admin notes are written only on resolved reports (Section 7 of Milestone 2).
