@@ -1,6 +1,6 @@
 import os
 
-import psycopg2
+import psycopg
 from flask import Flask, flash, redirect, render_template, request, url_for
 
 from .db import get_db_connection
@@ -93,7 +93,7 @@ def create_app():
                 )
             conn.commit()
             flash("Trip added!", "success")
-        except psycopg2.Error as exc:
+        except psycopg.Error as exc:
             conn.rollback()
             flash(f"Database error: {exc.pgerror or exc}", "error")
         finally:
