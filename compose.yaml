@@ -36,5 +36,18 @@ services:
         condition: service_healthy
     command: flask --app app run --host=0.0.0.0 --port=5000 --debug
 
+  adminer:
+    image: adminer:latest
+    container_name: travel_buddy_adminer
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+      ADMINER_DESIGN: dracula
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-5050}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
