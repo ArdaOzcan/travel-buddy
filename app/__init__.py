@@ -1,4 +1,5 @@
 import os
+import bcrypt
 
 import psycopg
 from flask import Flask, flash, redirect, render_template, request, url_for
@@ -113,5 +114,62 @@ def create_app():
             conn.close()
 
         return redirect(url_for("index"))
+
+
+
+    @app.route("/register", methods=["GET", "POST"])
+    def register():
+        if request.method == "GET":
+            return render_template("register.html")
+
+        # 1- read from form 
+        first_name = request.form.get("first_name", "").strip()
+        last_name = request.form.get("last_name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+
+        # 2- check for any missing 
+        if not all([first_name, last_name, email, password]):
+            flash("All fields are required.", "error")
+            return redirect(url_for("register"))
+
+        # 3- hash the password
+        password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+        # 4- add to database
+        connection = get_db_connection()
+        try:
+            with connection.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO "User" (email, password_hash, first_name, last_name)
+                    VALUES (%s, %s, %s, %s)
+                    RETURNING user_id;
+                    """,
+                    (email, password_hash, first_name, last_name)
+                )
+
+                new_user = cur.fetchone()
+            connection.commit()
+
+        except psycopg.errors.UniqueViolation:
+            connection.rollback()
+            flash("This e-mail is already registerd.", "error")
+            return redirect(url_for("register"))
+
+        except psycopg.Error as exc:
+            connection.rollback()
+            flash(f"Database error: {exc.diag.message_primary}", "error")
+            return redirect(url_for("register"))
+
+        finally:
+            connection.close()
+
+
+        # 5- success, go back to form
+        flash(f"Account created! Your user id is {new_user['user_id']}.", "success")
+        return redirect(url_for("register"))
+
 
     return app
