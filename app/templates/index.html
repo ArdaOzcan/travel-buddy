@@ -16,6 +16,16 @@
 </head>
 <body>
   <h1>Travel Buddy — Trip Demo</h1>
+    <p>
+    {% if session.get("user_id") %}
+      Logged in as <strong>{{ session["first_name"] }}</strong>
+      <form method="POST" action="{{ url_for('logout') }}" style="display:inline">
+        <button type="submit">Log out</button>
+      </form>
+    {% else %}
+      <a href="{{ url_for('login') }}">Log in</a> · <a href="{{ url_for('register') }}">Sign up</a>
+    {% endif %}
+  </p>
 
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for category, msg in messages %}

@@ -2,7 +2,7 @@ import os
 import bcrypt
 
 import psycopg
-from flask import Flask, flash, redirect, render_template, request, url_for
+from flask import Flask, flash, redirect, render_template, request, url_for, session
 
 from .db import get_db_connection
 
@@ -169,7 +169,85 @@ def create_app():
 
         # 5- success, go back to form
         flash(f"Account created! Your user id is {new_user['user_id']}.", "success")
-        return redirect(url_for("register"))
+        return redirect(url_for("login"))
+
+
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+
+        if request.method == "GET":
+            return render_template("login.html")
+
+
+        # 1- read from form
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        if not email or not password:
+            flash("E-mail and password are required.", "error")
+            return redirect(url_for("login"))
+
+
+        # 2- find the user by email
+        connection = get_db_connection()
+        try:
+            with connection.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT user_id, first_name, password_hash, role, account_status
+                    FROM "User"
+                    WHERE email = %s;
+                    """,
+                    (email,)    # , is added to make tuple
+                )
+
+                user = cur.fetchone()
+        finally:
+            connection.close()
+
+
+        # 3- check the password
+        password_ok = False
+        if user is not None:
+            try:
+                password_ok = bcrypt.checkpw(password.encode("utf-8"), user["password_hash"].encode("utf-8"))
+            except ValueError:
+                password_ok = False
+
+        if not password_ok:
+            flash("Wrong e-mail or password.", "error")
+            return redirect(url_for("login"))
+
+
+        # 4- suspended accounts can not login
+        if user["account_status"] == "suspended":
+            flash("This account is suspended.", "error")
+            return redirect(url_for("login"))
+
+        # 5- remember the user
+        session["user_id"] = user["user_id"]
+        session["first_name"] = user["first_name"]
+        session["role"] = user["role"]
+        flash(f"Welcome, {user['first_name']}!", "success")
+
+        return redirect(url_for("index"))
+
+
+    @app.route("/logout", methods=["POST"])
+    def logout():
+        session.clear()
+        flash("You have been logged out.", "success")
+        return redirect(url_for("login"))
+
+
+
+
+
+
+
+
+
 
 
     return app
