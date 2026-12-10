@@ -2,66 +2,126 @@
 {% block title %}Travel Buddy — Trips{% endblock %}
 
 {% block extra_css %}
-  form.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 1.5rem; }
+  .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 1.75rem; }
+  .section-head a { font-size: 0.9rem; }
+  form.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem 1rem; margin: 0.75rem 0 1.5rem; }
+  .field { display: flex; flex-direction: column; gap: 0.25rem; }
+  .field label { font-size: 0.85rem; font-weight: 600; color: #374151; }
+  .span-2 { grid-column: 1 / -1; }
+  .meta-bar { font-size: 0.9rem; color: #4b5563; margin-bottom: 0.5rem; }
+  .rec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; margin: 0.75rem 0 1.25rem; }
+  .rec-card { border: 1px solid #ddd; border-radius: 8px; padding: 0.75rem 0.9rem; }
+  .rec-card h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+  .rec-card p { margin: 0.2rem 0; font-size: 0.88rem; color: #4b5563; }
+  .hint { padding: 0.6rem 0.8rem; margin: 0.5rem 0 1rem; border-radius: 6px; background: #eff6ff; color: #1e3a8a; font-size: 0.92rem; }
   input, select, button { padding: 0.5rem; font-size: 0.95rem; }
-  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
   th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
 {% endblock %}
 
 {% block content %}
   <h2>Create Trip</h2>
-  <form class="grid" method="POST" action="{{ url_for('trips.create_trip') }}">
-    <input type="email" name="traveler_email" placeholder="Traveler e-mail" required>
-    <select name="destination_id" required>
-      {% for d in destinations %}
-        <option value="{{ d.destination_id }}">{{ d.name }}, {{ d.country_name }}</option>
-      {% endfor %}
-    </select>
-    <input type="date" name="start_date" required>
-    <input type="date" name="end_date" required>
-    <select name="travel_style">
-      <option value="budget">Budget</option>
-      <option value="backpacking">Backpacking</option>
-      <option value="comfort">Comfort</option>
-      <option value="luxury">Luxury</option>
-      <option value="adventure">Adventure</option>
-    </select>
-    <button type="submit">Add Trip</button>
-  </form>
+  {% if session.get("user_id") %}
+    <p class="meta-bar">
+      Posting as <strong>{{ session.get("first_name", "Logged-in User") }}</strong>
+    </p>
+    <form class="grid" method="POST" action="{{ url_for('trips.create_trip') }}">
+      <div class="field">
+        <label for="destination_id">Destination</label>
+        <select id="destination_id" name="destination_id" required>
+          <option value="" disabled selected>Choose a destination</option>
+          {% for d in destinations %}
+            <option value="{{ d.destination_id }}">{{ d.name }}, {{ d.country_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
 
-  <h2>Browse Trips</h2>
-  <form method="GET" action="{{ url_for('trips.index') }}">
-    <input type="text" name="city" value="{{ city_filter }}" placeholder="Filter by city...">
-    <button type="submit">Filter</button>
-    {% if city_filter %}<a href="{{ url_for('trips.index') }}">Reset</a>{% endif %}
-  </form>
+      <div class="field">
+        <label for="travel_style">Travel style</label>
+        <select id="travel_style" name="travel_style">
+          <option value="budget">Budget</option>
+          <option value="backpacking">Backpacking</option>
+          <option value="comfort">Comfort</option>
+          <option value="luxury">Luxury</option>
+          <option value="adventure">Adventure</option>
+        </select>
+      </div>
 
-  <table>
-    <thead>
-      <tr>
-        <th>Traveler</th>
-        <th>Destination</th>
-        <th>Dates</th>
-        <th>Style</th>
-        <th>Action</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for t in trips %}
-      <tr>
-        <td>{{ t.traveler_name }}</td>
-        <td>{{ t.name }}, {{ t.country_name }}</td>
-        <td>{{ t.start_date }} → {{ t.end_date }}</td>
-        <td>{{ t.travel_style }}</td>
-        <td>
-          <form method="POST" action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}">
-            <button type="submit">Delete</button>
-          </form>
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="5">No trips found.</td></tr>
+      <div class="field">
+        <label for="start_date">Start date</label>
+        <input id="start_date" type="date" name="start_date" min="{{ today }}" required>
+      </div>
+
+      <div class="field">
+        <label for="end_date">End date</label>
+        <input id="end_date" type="date" name="end_date" min="{{ today }}" required>
+      </div>
+
+      <div class="field span-2">
+        <button type="submit">Add Trip</button>
+      </div>
+    </form>
+
+    <script>
+      const startInput = document.getElementById("start_date");
+      const endInput = document.getElementById("end_date");
+      startInput.addEventListener("change", () => {
+        if (startInput.value) {
+          endInput.min = startInput.value;
+          if (endInput.value && endInput.value < startInput.value) {
+            endInput.value = startInput.value;
+          }
+        }
+      });
+    </script>
+  {% else %}
+    <p class="hint">
+      <a href="{{ url_for('auth.login') }}">Log in</a> or
+      <a href="{{ url_for('auth.register') }}">sign up</a> to create a trip under your account.
+    </p>
+  {% endif %}
+
+  <div class="section-head">
+    <h2>Recommended for You</h2>
+    <a href="{{ url_for('recommendations.recommendations') }}">See all recommendations →</a>
+  </div>
+
+  {% if session.get("user_id") and buddies %}
+    <p class="meta-bar">Overlapping travelers who match your upcoming trips</p>
+    <div class="rec-grid">
+      {% for b in buddies %}
+        <div class="rec-card">
+          <h3><a href="{{ url_for('profile.profile', user_id=b.their_user_id) }}">{{ b.traveler_name }}</a></h3>
+          <p><strong>{{ b.city }}, {{ b.country }}</strong> · {{ b.overlap_days }}d overlap</p>
+          <p>{{ b.start_date }} → {{ b.end_date }}</p>
+          <p>Shared interests: {{ b.shared_interests }}{% if b.shared_interest_names %} ({{ b.shared_interest_names }}){% endif %}</p>
+        </div>
       {% endfor %}
-    </tbody>
-  </table>
+    </div>
+  {% elif session.get("user_id") and interest_destinations %}
+    <p class="meta-bar">Destinations aligned with your interests</p>
+    <div class="rec-grid">
+      {% for d in interest_destinations %}
+        <div class="rec-card">
+          <h3><a href="{{ url_for('trips.index', city=d.city) }}">{{ d.city }}, {{ d.country }}</a></h3>
+          <p>{{ d.similar_travelers }} similar traveler{{ "s" if d.similar_travelers != 1 }}</p>
+          <p>Next trip: {{ d.next_trip_starts }}</p>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if popular %}
+    <p class="meta-bar">Popular upcoming destinations</p>
+    <div class="rec-grid">
+      {% for p in popular %}
+        <div class="rec-card">
+          <h3><a href="{{ url_for('trips.index', city=p.city) }}">{{ p.city }}, {{ p.country }}</a></h3>
+          <p>{{ p.upcoming_trips }} upcoming trip{{ "s" if p.upcoming_trips != 1 }} · {{ p.travelers }} travelers</p>
+          <p>Next: {{ p.next_trip_starts }}{% if p.top_interest %} · Top interest: {{ p.top_interest }}{% endif %}</p>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
 {% endblock %}

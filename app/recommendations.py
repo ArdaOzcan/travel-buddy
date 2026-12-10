@@ -182,54 +182,69 @@ LIMIT 10;
 """
 
 
-@recommendations_bp.route("/recommendations", methods=["GET"])
-def recommendations():
-    user_id = session.get("user_id")
+def get_recommendations_data(
+    cur,
+    user_id,
+    popular_limit=10,
+    buddies_limit=20,
+    interest_dest_limit=10,
+):
+    popular_sql = POPULAR_DESTINATIONS_SQL.replace("LIMIT 10;", "LIMIT %(lim)s;")
+    cur.execute(popular_sql, {"user_id": user_id, "lim": popular_limit})
+    popular = cur.fetchall()
 
     buddies = []
     interest_destinations = []
     has_interests = False
     has_upcoming_trip = False
 
+    if user_id is not None:
+        cur.execute(
+            """
+            SELECT
+                EXISTS (SELECT 1 FROM UserInterest WHERE user_id = %(user_id)s) AS has_interests,
+                EXISTS (
+                    SELECT 1 FROM Trip
+                    WHERE user_id = %(user_id)s AND end_date >= CURRENT_DATE
+                ) AS has_upcoming_trip;
+            """,
+            {"user_id": user_id},
+        )
+        flags = cur.fetchone()
+        has_interests = flags["has_interests"]
+        has_upcoming_trip = flags["has_upcoming_trip"]
+
+        if has_upcoming_trip:
+            buddies_sql = TRAVEL_BUDDIES_SQL.replace(
+                "LIMIT 20;", "LIMIT %(buddies_lim)s;"
+            )
+            cur.execute(buddies_sql, {"user_id": user_id, "buddies_lim": buddies_limit})
+            buddies = cur.fetchall()
+
+        if has_interests:
+            dest_sql = INTEREST_DESTINATIONS_SQL.replace(
+                "LIMIT 10;", "LIMIT %(dest_lim)s;"
+            )
+            cur.execute(dest_sql, {"user_id": user_id, "dest_lim": interest_dest_limit})
+            interest_destinations = cur.fetchall()
+
+    return {
+        "popular": popular,
+        "buddies": buddies,
+        "interest_destinations": interest_destinations,
+        "has_interests": has_interests,
+        "has_upcoming_trip": has_upcoming_trip,
+    }
+
+
+@recommendations_bp.route("/recommendations", methods=["GET"])
+def recommendations():
+    user_id = session.get("user_id")
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            # 1 - popular destinations (everyone)
-            cur.execute(POPULAR_DESTINATIONS_SQL)
-            popular = cur.fetchall()
-
-            if user_id is not None:
-                # does the user have interests / upcoming trips? (used for hints on the page)
-                cur.execute(
-                    """
-                    SELECT
-                        EXISTS (SELECT 1 FROM UserInterest WHERE user_id = %(user_id)s) AS has_interests,
-                        EXISTS (SELECT 1 FROM Trip
-                                WHERE user_id = %(user_id)s AND end_date >= CURRENT_DATE) AS has_upcoming_trip;
-                    """,
-                    {"user_id": user_id},
-                )
-                flags = cur.fetchone()
-                has_interests = flags["has_interests"]
-                has_upcoming_trip = flags["has_upcoming_trip"]
-
-                # 2 - travel buddies for my trips
-                if has_upcoming_trip:
-                    cur.execute(TRAVEL_BUDDIES_SQL, {"user_id": user_id})
-                    buddies = cur.fetchall()
-
-                # 3 - destinations for my interests
-                if has_interests:
-                    cur.execute(INTEREST_DESTINATIONS_SQL, {"user_id": user_id})
-                    interest_destinations = cur.fetchall()
+            data = get_recommendations_data(cur, user_id)
     finally:
         conn.close()
 
-    return render_template(
-        "recommendations.html",
-        popular=popular,
-        buddies=buddies,
-        interest_destinations=interest_destinations,
-        has_interests=has_interests,
-        has_upcoming_trip=has_upcoming_trip,
-    )
+    return render_template("recommendations.html", **data)
