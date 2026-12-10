@@ -1,5 +1,16 @@
 import psycopg
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from psycopg.rows import dict_row
 
 from .db import get_db_connection
 
@@ -60,6 +71,94 @@ def index():
         destinations=destinations,
         trips=trips,
         city_filter=city_filter,
+    )
+
+
+@trips_bp.route("/trips/<int:trip_id>", methods=["GET"])
+def trips(trip_id: int):
+    if "user_id" not in session:
+        abort(401)
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor(row_factory=dict_row) as cur:
+            # Destinations for dropdown
+            cur.execute(
+                """
+                SELECT * FROM Trip
+                WHERE visibility = 'public'
+                AND trip_id = %s;
+            """,
+                (trip_id,),
+            )
+
+            trip = cur.fetchone()
+            if trip is None:
+                abort(404)
+
+            cur.execute(
+                """
+                    SELECT * FROM Destination
+                    WHERE destination_id = %s;
+                    """,
+                (trip["destination_id"],),
+            )
+
+            destination = cur.fetchone()
+            if destination is None:
+                abort(404)
+
+            cur.execute(
+                """
+                SELECT first_name, last_name
+                FROM "User" WHERE user_id = %s;
+            """,
+                (trip["user_id"],),
+            )
+            names = cur.fetchone()
+            if names is None:
+                abort(404)
+
+            organizer_name = f"{names['first_name']} {names['last_name']}"
+            organizer_id = trip["user_id"]
+
+            cur.execute(
+                """
+                SELECT * FROM Trip AS t1
+                WHERE t1.user_id = %s;
+            """,
+                (session["user_id"],),
+            )
+
+            matching_trips = cur.fetchall()
+    except psycopg.Error:
+        abort(500)
+    finally:
+        conn.close()
+
+    return matching_trips
+
+    destination_name = (
+        f"{destination['name']}, {destination['region']}"
+        if destination["region"] is not None
+        else f"{destination['name']}"
+    )
+
+    start_date = (
+        "" if "start_date" not in trip else trip["start_date"].strftime("%d.%m.%Y")
+    )
+    end_date = "" if "end_date" not in trip else trip["end_date"].strftime("%d.%m.%Y")
+
+    travel_style: str = trip.get("travel_style", "").capitalize()
+
+    return render_template(
+        "trip.html",
+        destination_name=destination_name,
+        start_date=start_date,
+        end_date=end_date,
+        travel_style=travel_style,
+        organizer_id=organizer_id,
+        organizer_name=organizer_name,
     )
 
 

@@ -15,5 +15,5 @@ def get_db_connection():
         dbname=os.getenv("POSTGRES_DB", "travel_buddy"),
         user=os.getenv("POSTGRES_USER", "postgres"),
         password=os.getenv("POSTGRES_PASSWORD", "postgres"),
-        cursor_factory=dict_row,
+        row_factory=dict_row,
     )
