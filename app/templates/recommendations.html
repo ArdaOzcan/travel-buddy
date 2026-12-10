@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Recommendations — Travel Buddy</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; vertical-align: top; }
+    .hint { padding: 0.6rem; margin: 1rem 0; border-radius: 4px; background: #eff6ff; color: #1e3a8a; }
+    .muted { color: #6b7280; font-size: 0.9rem; }
+    .flash { padding: 0.6rem; margin-bottom: 1rem; border-radius: 4px; }
+    .error { background: #fee2e2; color: #991b1b; }
+    .success { background: #dcfce7; color: #166534; }
+  </style>
+</head>
+<body>
+  <p><a href="{{ url_for('trips.index') }}">← Home</a></p>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, msg in messages %}
+      <div class="flash {{ category }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <h1>Recommendations</h1>
+
+  {% if not session.get("user_id") %}
+    <p class="hint">
+      <a href="{{ url_for('auth.login') }}">Log in</a> to see travel buddies for your trips
+      and destinations that fit your interests.
+    </p>
+  {% endif %}
+
+  {# ---------- 1. Travel buddies (logged-in users) ---------- #}
+  {% if session.get("user_id") %}
+    <h2>Travel buddies for your trips</h2>
+    <p class="muted">Other travelers going to the same place on overlapping dates. Travelers who share more of your interests come first.</p>
+
+    {% if not has_upcoming_trip %}
+      <p class="hint">You have no upcoming trips. <a href="{{ url_for('trips.index') }}">Create a trip</a> to get travel buddy suggestions.</p>
+    {% elif buddies %}
+      {% if not has_interests %}
+        <p class="hint">Add interests to your profile to get better suggestions.</p>
+      {% endif %}
+      <table>
+        <tr>
+          <th>Traveler</th>
+          <th>Destination</th>
+          <th>Their dates</th>
+          <th>Overlap with your trip</th>
+          <th>Shared interests</th>
+          <th>Style / budget</th>
+          <th>Rating</th>
+        </tr>
+        {% for b in buddies %}
+        <tr>
+          <td><a href="{{ url_for('profile.profile', user_id=b.their_user_id) }}">{{ b.traveler_name }}</a></td>
+          <td>{{ b.city }}, {{ b.country }}</td>
+          <td>{{ b.start_date }} → {{ b.end_date }}</td>
+          <td>
+            {{ b.overlap_days }} day{{ "s" if b.overlap_days != 1 }}
+            <div class="muted">your trip: {{ b.my_start_date }} → {{ b.my_end_date }}</div>
+          </td>
+          <td>
+            {{ b.shared_interests }}
+            {% if b.shared_interest_names %}<div class="muted">{{ b.shared_interest_names }}</div>{% endif %}
+          </td>
+          <td>
+            {{ b.travel_style }}
+            {% if b.budget is not none %}<div class="muted">{{ b.budget }}</div>{% endif %}
+          </td>
+          <td>
+            {% if b.review_count > 0 %}{{ b.avg_rating }} / 5 <div class="muted">{{ b.review_count }} review{{ "s" if b.review_count != 1 }}</div>
+            {% else %}<span class="muted">no reviews</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    {% else %}
+      <p class="hint">No other travelers are going to your destinations on overlapping dates yet.</p>
+    {% endif %}
+
+    {# ---------- 2. Destinations for your interests (logged-in users) ---------- #}
+    <h2>Destinations for your interests</h2>
+    <p class="muted">Places where travelers who share your interests are going.</p>
+
+    {% if not has_interests %}
+      <p class="hint">You have not selected any interests yet. Add some to your profile to get destination suggestions.</p>
+    {% elif interest_destinations %}
+      <table>
+        <tr><th>Destination</th><th>Travelers like you</th><th>Most shared interests</th><th>Next trip starts</th></tr>
+        {% for d in interest_destinations %}
+        <tr>
+          <td>{{ d.city }}, {{ d.country }}</td>
+          <td>{{ d.similar_travelers }}</td>
+          <td>{{ d.max_shared_interests }}</td>
+          <td>{{ d.next_trip_starts }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    {% else %}
+      <p class="hint">No travelers with your interests have upcoming trips yet.</p>
+    {% endif %}
+  {% endif %}
+
+  {# ---------- 3. Popular destinations (everyone) ---------- #}
+  <h2>Popular destinations</h2>
+  <p class="muted">Destinations with the most upcoming trips.</p>
+
+  {% if popular %}
+    <table>
+      <tr><th>#</th><th>Destination</th><th>Upcoming trips</th><th>Travelers</th><th>Most common interest</th><th>Next trip starts</th></tr>
+      {% for p in popular %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td><a href="{{ url_for('trips.index', city=p.city) }}">{{ p.city }}</a>, {{ p.country }}</td>
+        <td>{{ p.upcoming_trips }}</td>
+        <td>{{ p.travelers }}</td>
+        <td>{{ p.top_interest or "—" }}</td>
+        <td>{{ p.next_trip_starts }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  {% else %}
+    <p class="hint">There are no upcoming trips yet.</p>
+  {% endif %}
+</body>
+</html>
