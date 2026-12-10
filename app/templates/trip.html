@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Trip</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 820px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      .overlap {
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        margin: 0.75rem 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+      }
+      .overlap small {
+        color: #555;
+      }
+      button {
+        padding: 0.5rem 1rem;
+        cursor: pointer;
+      }
+      button:disabled {
+        cursor: default;
+      }
+      .flash {
+        background: #e6f7e6;
+        padding: 0.5rem 1rem;
+        border-radius: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    {% with messages = get_flashed_messages() %} {% for m in messages %}
+    <p class="flash">{{ m }}</p>
+    {% endfor %} {% endwith %}
+
+    <h1>Trip to {{ destination_name }}</h1>
+    <h2>From {{ start_date }} to {{ end_date }}</h2>
+    <p><b>Travel Style:</b> {{ travel_style }}</p>
+    <h3>
+      Organized by
+      <a href="{{ url_for('profile.profile', user_id=organizer_id) }}"
+        >{{ organizer_name }}</a
+      >
+    </h3>
+
+    {% if is_own_trip %}
+    <p><em>This is your trip.</em></p>
+    {% elif overlaps %}
+    <h3>Your trips that overlap:</h3>
+    {% for o in overlaps %}
+    <div class="overlap">
+      <div>
+        <b>Your trip to {{ destination_name }}</b> ({{ o.start_date }} – {{
+        o.end_date }})<br />
+        <small>
+          Overlap: {{ o.overlap_start }} – {{ o.overlap_end }} ({{
+          o.overlap_days }} day{{ "s" if o.overlap_days != 1 }})
+        </small>
+      </div>
+
+      {% if o.state == "accepted" %}
+      <button disabled>Matched ✓</button>
+      {% elif o.state == "pending" %}
+      <button disabled>Requested…</button>
+      {% elif o.state == "rejected" %}
+      <button disabled>Declined</button>
+      {% else %}
+      <form
+        method="post"
+        action="{{ url_for('trips.match_trip', trip_id=trip_id) }}"
+      >
+        <input type="hidden" name="my_trip_id" value="{{ o.trip_id }}" />
+        <button type="submit">
+          {{ "Accept their request" if o.state == "incoming" else "Match" }}
+        </button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %} {% else %}
+    <p><em>None of your trips overlap with this one.</em></p>
+    {% endif %}
+  </body>
+</html>
