@@ -1,9 +1,163 @@
+from datetime import date
+
 import psycopg
-from flask import Blueprint, abort, render_template, flash, redirect, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from psycopg.rows import dict_row
 
 from .db import get_db_connection
 
 profile_bp = Blueprint("profile", __name__)
+
+GENDERS = {"female", "male", "other", "prefer_not_to_say"}
+TRAVEL_STYLES = {"budget", "backpacking", "comfort", "luxury", "adventure"}
+
+
+@profile_bp.route("/profilesettings", methods=["GET", "POST"])
+def profile_settings():
+    user_id = session.get("user_id")
+    if user_id is None:
+        flash("Please log in to edit your profile.", "error")
+        return redirect(url_for("auth.login"))
+
+    connection = get_db_connection()
+    try:
+        with connection.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT email, first_name, last_name, birth_date, gender, bio,
+                       primary_language, travel_style, profile_photo_url
+                FROM "User"
+                WHERE user_id = %s;
+                """,
+                (user_id,),
+            )
+            user = cur.fetchone()
+            if user is None:
+                abort(404, description="User can not be found.")
+
+            if request.method == "GET":
+                form = dict(user)
+                form["birth_date"] = user["birth_date"].isoformat() if user["birth_date"] else ""
+                return render_template(
+                    "profile_settings.html",
+                    form=form,
+                    genders=sorted(GENDERS),
+                    travel_styles=sorted(TRAVEL_STYLES),
+                )
+
+            # ---------- POST: read + validate ----------
+            f = request.form
+            form = {
+                "email": f.get("email", "").strip().lower(),
+                "first_name": f.get("first_name", "").strip(),
+                "last_name": f.get("last_name", "").strip(),
+                "birth_date": f.get("birth_date", "").strip(),
+                "gender": f.get("gender", "").strip(),
+                "bio": f.get("bio", "").strip(),
+                "primary_language": f.get("primary_language", "").strip(),
+                "travel_style": f.get("travel_style", "").strip(),
+                "profile_photo_url": f.get("profile_photo_url", "").strip(),
+            }
+
+            errors = []
+
+            if not form["email"] or "@" not in form["email"] or len(form["email"]) > 255:
+                errors.append("Please enter a valid email address.")
+            if not form["first_name"] or len(form["first_name"]) > 50:
+                errors.append("First name is required (max 50 characters).")
+            if not form["last_name"] or len(form["last_name"]) > 50:
+                errors.append("Last name is required (max 50 characters).")
+
+            birth_date = None
+            if form["birth_date"]:
+                try:
+                    birth_date = date.fromisoformat(form["birth_date"])
+                    if birth_date > date.today():
+                        errors.append("Birth date can not be in the future.")
+                except ValueError:
+                    errors.append("Birth date is not valid.")
+
+            if form["gender"] and form["gender"] not in GENDERS:
+                errors.append("Please choose a valid gender option.")
+            if form["travel_style"] and form["travel_style"] not in TRAVEL_STYLES:
+                errors.append("Please choose a valid travel style.")
+            if len(form["bio"]) > 500:
+                errors.append("Bio can be at most 500 characters.")
+            if len(form["primary_language"]) > 50:
+                errors.append("Primary language can be at most 50 characters.")
+            if form["profile_photo_url"] and (
+                len(form["profile_photo_url"]) > 255
+                or not form["profile_photo_url"].startswith(("http://", "https://"))
+            ):
+                errors.append("Photo URL must start with http:// or https:// (max 255 characters).")
+
+            if errors:
+                for e in errors:
+                    flash(e, "error")
+                return render_template(
+                    "profile_settings.html",
+                    form=form,
+                    genders=sorted(GENDERS),
+                    travel_styles=sorted(TRAVEL_STYLES),
+                ), 400
+
+            # ---------- POST: save ----------
+            # empty optional fields become NULL
+            cur.execute(
+                """
+                UPDATE "User"
+                SET email = %s,
+                    first_name = %s,
+                    last_name = %s,
+                    birth_date = %s,
+                    gender = %s,
+                    bio = %s,
+                    primary_language = %s,
+                    travel_style = %s,
+                    profile_photo_url = %s
+                WHERE user_id = %s;
+                """,
+                (
+                    form["email"],
+                    form["first_name"],
+                    form["last_name"],
+                    birth_date,
+                    form["gender"] or None,
+                    form["bio"] or None,
+                    form["primary_language"] or None,
+                    form["travel_style"] or None,
+                    form["profile_photo_url"] or None,
+                    user_id,
+                ),
+            )
+        connection.commit()
+    except psycopg.errors.UniqueViolation:
+        connection.rollback()
+        flash("That email address is already in use.", "error")
+        return render_template(
+            "profile_settings.html",
+            form=form,
+            genders=sorted(GENDERS),
+            travel_styles=sorted(TRAVEL_STYLES),
+        ), 409
+    except psycopg.Error as exc:
+        connection.rollback()
+        flash(f"Database error: {exc.diag.message_primary}", "error")
+        return redirect(url_for("profile.profile_settings"))
+    finally:
+        connection.close()
+
+    flash("Your profile has been updated.", "success")
+    return redirect(url_for("profile.profile", user_id=user_id))
 
 @profile_bp.route("/users/<int:user_id>", methods=["GET"])
 def profile(user_id):
