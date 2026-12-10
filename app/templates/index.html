@@ -19,11 +19,11 @@
     <p>
     {% if session.get("user_id") %}
       Logged in as <strong>{{ session["first_name"] }}</strong>
-      <form method="POST" action="{{ url_for('logout') }}" style="display:inline">
+      <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline">
         <button type="submit">Log out</button>
       </form>
     {% else %}
-      <a href="{{ url_for('login') }}">Log in</a> · <a href="{{ url_for('register') }}">Sign up</a>
+      <a href="{{ url_for('auth.login') }}">Log in</a> · <a href="{{ url_for('auth.register') }}">Sign up</a>
     {% endif %}
   </p>
 
@@ -34,7 +34,7 @@
   {% endwith %}
 
   <h2>Create Trip</h2>
-  <form class="grid" method="POST" action="{{ url_for('create_trip') }}">
+  <form class="grid" method="POST" action="{{ url_for('trips.create_trip') }}">
     <input type="email" name="traveler_email" placeholder="Traveler e-mail" required>
     <select name="destination_id" required>
       {% for d in destinations %}
@@ -54,10 +54,10 @@
   </form>
 
   <h2>Browse Trips</h2>
-  <form method="GET" action="{{ url_for('index') }}">
+  <form method="GET" action="{{ url_for('trips.index') }}">
     <input type="text" name="city" value="{{ city_filter }}" placeholder="Filter by city...">
     <button type="submit">Filter</button>
-    {% if city_filter %}<a href="{{ url_for('index') }}">Reset</a>{% endif %}
+    {% if city_filter %}<a href="{{ url_for('trips.index') }}">Reset</a>{% endif %}
   </form>
 
   <table>
@@ -78,7 +78,7 @@
         <td>{{ t.start_date }} → {{ t.end_date }}</td>
         <td>{{ t.travel_style }}</td>
         <td>
-          <form method="POST" action="{{ url_for('delete_trip', trip_id=t.trip_id) }}">
+          <form method="POST" action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}">
             <button type="submit">Delete</button>
           </form>
         </td>
