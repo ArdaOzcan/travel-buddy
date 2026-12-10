@@ -1,0 +1,235 @@
+# Recommendations page   Owner: Özgür Özcan
+# Related requirements: FR-03 (browse destinations and public trips), FR-04 (see travelers going
+# to the same destination on overlapping dates, ordered by shared interests), FR-02 (interests),
+# NFR-05 (only public trips of other users are shown).
+#
+# The page has three parts:
+#   1. Popular destinations         - everyone, also guests (based on Q-04)
+#   2. Travel buddies for your trips - logged-in users (same destination, overlapping dates,
+#                                      ranked by shared interests)
+#   3. Destinations for your interests - logged-in users (where travelers who share your
+#                                      interests are going)
+
+from flask import Blueprint, render_template, session
+
+from .db import get_db_connection
+
+recommendations_bp = Blueprint("recommendations", __name__)
+
+
+POPULAR_DESTINATIONS_SQL = """
+WITH upcoming AS (
+    SELECT t.trip_id, t.user_id, t.destination_id, t.start_date, t.end_date
+    FROM Trip t
+    WHERE t.start_date > CURRENT_DATE
+),
+destination_stats AS (
+    SELECT up.destination_id,
+           COUNT(*)                   AS upcoming_trips,
+           COUNT(DISTINCT up.user_id) AS travelers,
+           MIN(up.start_date)         AS next_trip_starts
+    FROM upcoming up
+    GROUP BY up.destination_id
+    HAVING COUNT(DISTINCT up.user_id) >= 2
+),
+top_interest AS (
+    SELECT up.destination_id,
+           i.name AS interest_name,
+           ROW_NUMBER() OVER (
+               PARTITION BY up.destination_id
+               ORDER BY COUNT(DISTINCT up.user_id) DESC, i.name
+           ) AS interest_rank
+    FROM upcoming up
+    JOIN UserInterest ui ON ui.user_id = up.user_id
+    JOIN Interest i      ON i.interest_id = ui.interest_id
+    WHERE up.destination_id IN (SELECT destination_id FROM destination_stats)
+    GROUP BY up.destination_id, i.name
+)
+SELECT d.destination_id,
+       d.name  AS city,
+       c.name  AS country,
+       s.upcoming_trips,
+       s.travelers,
+       s.next_trip_starts,
+       ti.interest_name AS top_interest
+FROM destination_stats s
+JOIN Destination d       ON d.destination_id = s.destination_id
+JOIN Country c           ON c.country_id     = d.country_id
+LEFT JOIN top_interest ti ON ti.destination_id = s.destination_id
+                         AND ti.interest_rank  = 1
+ORDER BY s.upcoming_trips DESC, s.travelers DESC, s.next_trip_starts, d.name
+LIMIT 10;
+"""
+
+# Other travelers' public, upcoming trips that overlap with one of my upcoming trips at the
+# same destination. Pairs that already have a match request (in either direction) and
+# suspended accounts are skipped. Ranked by shared interests, then by overlapping days.
+TRAVEL_BUDDIES_SQL = """
+WITH my_trips AS (
+    SELECT t.trip_id, t.destination_id, t.start_date, t.end_date
+    FROM Trip t
+    WHERE t.user_id = %(user_id)s
+      AND t.end_date >= CURRENT_DATE
+),
+my_interests AS (
+    SELECT ui.interest_id
+    FROM UserInterest ui
+    WHERE ui.user_id = %(user_id)s
+),
+candidates AS (
+    SELECT mt.trip_id          AS my_trip_id,
+           ot.trip_id          AS their_trip_id,
+           ot.user_id          AS their_user_id,
+           ot.destination_id,
+           ot.start_date,
+           ot.end_date,
+           ot.travel_style,
+           ot.budget,
+           LEAST(mt.end_date, ot.end_date) - GREATEST(mt.start_date, ot.start_date) + 1
+                               AS overlap_days
+    FROM my_trips mt
+    JOIN Trip ot ON ot.destination_id = mt.destination_id
+                AND ot.start_date    <= mt.end_date
+                AND ot.end_date      >= mt.start_date
+    JOIN "User" u ON u.user_id = ot.user_id
+    WHERE ot.user_id <> %(user_id)s
+      AND ot.end_date >= CURRENT_DATE              -- their trip is not over yet
+      AND ot.visibility = 'public'
+      AND u.account_status <> 'suspended'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM Match m
+          WHERE (m.requester_trip_id = mt.trip_id AND m.target_trip_id = ot.trip_id)
+             OR (m.requester_trip_id = ot.trip_id AND m.target_trip_id = mt.trip_id)
+      )
+),
+scored AS (
+    SELECT c.*,
+           COUNT(mi.interest_id) AS shared_interests,
+           STRING_AGG(i.name, ', ' ORDER BY i.name) AS shared_interest_names
+    FROM candidates c
+    LEFT JOIN UserInterest ui ON ui.user_id = c.their_user_id
+    LEFT JOIN my_interests mi ON mi.interest_id = ui.interest_id
+    LEFT JOIN Interest i      ON i.interest_id = mi.interest_id
+    GROUP BY c.my_trip_id, c.their_trip_id, c.their_user_id, c.destination_id,
+             c.start_date, c.end_date, c.travel_style, c.budget, c.overlap_days
+)
+SELECT s.their_trip_id,
+       s.their_user_id,
+       u.first_name || ' ' || u.last_name AS traveler_name,
+       d.name   AS city,
+       co.name  AS country,
+       s.start_date,
+       s.end_date,
+       s.travel_style,
+       s.budget,
+       s.overlap_days,
+       s.shared_interests,
+       s.shared_interest_names,
+       mt.start_date AS my_start_date,
+       mt.end_date   AS my_end_date,
+       r.avg_rating,
+       COALESCE(r.review_count, 0) AS review_count
+FROM scored s
+JOIN "User" u       ON u.user_id        = s.their_user_id
+JOIN Destination d  ON d.destination_id = s.destination_id
+JOIN Country co     ON co.country_id    = d.country_id
+JOIN Trip mt        ON mt.trip_id       = s.my_trip_id
+LEFT JOIN (
+    SELECT reviewed_user_id, ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count
+    FROM Review
+    GROUP BY reviewed_user_id
+) r ON r.reviewed_user_id = s.their_user_id
+ORDER BY s.shared_interests DESC, s.overlap_days DESC, s.start_date
+LIMIT 20;
+"""
+
+# Destinations where travelers who share at least one of my interests are going,
+# excluding destinations I already have an upcoming trip to and suspended accounts.
+INTEREST_DESTINATIONS_SQL = """
+WITH similar_travelers AS (
+    SELECT ui.user_id,
+           COUNT(*) AS shared_interests
+    FROM UserInterest ui
+    WHERE ui.interest_id IN (SELECT interest_id FROM UserInterest WHERE user_id = %(user_id)s)
+      AND ui.user_id <> %(user_id)s
+    GROUP BY ui.user_id
+)
+SELECT d.destination_id,
+       d.name AS city,
+       c.name AS country,
+       COUNT(DISTINCT t.user_id)  AS similar_travelers,
+       MAX(st.shared_interests)   AS max_shared_interests,
+       MIN(t.start_date)          AS next_trip_starts
+FROM similar_travelers st
+JOIN "User" u      ON u.user_id = st.user_id
+JOIN Trip t        ON t.user_id = st.user_id
+JOIN Destination d ON d.destination_id = t.destination_id
+JOIN Country c     ON c.country_id = d.country_id
+WHERE t.start_date > CURRENT_DATE
+  AND t.visibility = 'public'
+  AND u.account_status <> 'suspended'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM Trip mine
+      WHERE mine.user_id = %(user_id)s
+        AND mine.destination_id = t.destination_id
+        AND mine.end_date >= CURRENT_DATE
+  )
+GROUP BY d.destination_id, d.name, c.name
+ORDER BY similar_travelers DESC, max_shared_interests DESC, next_trip_starts, d.name
+LIMIT 10;
+"""
+
+
+@recommendations_bp.route("/recommendations", methods=["GET"])
+def recommendations():
+    user_id = session.get("user_id")
+
+    buddies = []
+    interest_destinations = []
+    has_interests = False
+    has_upcoming_trip = False
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            # 1 - popular destinations (everyone)
+            cur.execute(POPULAR_DESTINATIONS_SQL)
+            popular = cur.fetchall()
+
+            if user_id is not None:
+                # does the user have interests / upcoming trips? (used for hints on the page)
+                cur.execute(
+                    """
+                    SELECT
+                        EXISTS (SELECT 1 FROM UserInterest WHERE user_id = %(user_id)s) AS has_interests,
+                        EXISTS (SELECT 1 FROM Trip
+                                WHERE user_id = %(user_id)s AND end_date >= CURRENT_DATE) AS has_upcoming_trip;
+                    """,
+                    {"user_id": user_id},
+                )
+                flags = cur.fetchone()
+                has_interests = flags["has_interests"]
+                has_upcoming_trip = flags["has_upcoming_trip"]
+
+                # 2 - travel buddies for my trips
+                if has_upcoming_trip:
+                    cur.execute(TRAVEL_BUDDIES_SQL, {"user_id": user_id})
+                    buddies = cur.fetchall()
+
+                # 3 - destinations for my interests
+                if has_interests:
+                    cur.execute(INTEREST_DESTINATIONS_SQL, {"user_id": user_id})
+                    interest_destinations = cur.fetchall()
+    finally:
+        conn.close()
+
+    return render_template(
+        "recommendations.html",
+        popular=popular,
+        buddies=buddies,
+        interest_destinations=interest_destinations,
+        has_interests=has_interests,
+        has_upcoming_trip=has_upcoming_trip,
+    )
