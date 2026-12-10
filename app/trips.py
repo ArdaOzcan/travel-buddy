@@ -33,7 +33,8 @@ def index():
                     JOIN Destination d ON t.destination_id = d.destination_id
                     JOIN Country c ON d.country_id = c.country_id
                     WHERE t.visibility = 'public' AND d.name ILIKE %s
-                    ORDER BY t.start_date ASC;
+                    ORDER BY t.start_date ASC
+                    LIMIT 20;
                 """,
                     (f"%{city_filter}%",),
                 )
@@ -47,7 +48,8 @@ def index():
                     JOIN Destination d ON t.destination_id = d.destination_id
                     JOIN Country c ON d.country_id = c.country_id
                     WHERE t.visibility = 'public'
-                    ORDER BY t.start_date ASC;
+                    ORDER BY t.start_date ASC
+                    LIMIT 20;
                 """)
             trips = cur.fetchall()
     finally:
