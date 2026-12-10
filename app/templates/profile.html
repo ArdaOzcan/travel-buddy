@@ -42,5 +42,18 @@
   {% else %}
     <p>No reviews yet.</p>
   {% endif %}
+    {% if session.get("user_id") and session["user_id"] != user.user_id %}
+    <h2>Write a review</h2>
+    <form method="POST" action="{{ url_for('profile.add_review', user_id=user.user_id) }}">
+      <select name="rating" required>
+        <option value="">Rating</option>
+        {% for n in range(5, 0, -1) %}
+          <option value="{{ n }}">{{ n }}</option>
+        {% endfor %}
+      </select>
+      <textarea name="comment" maxlength="1000" placeholder="Comment (optional)"></textarea>
+      <button type="submit">Send review</button>
+    </form>
+  {% endif %}
 </body>
 </html>
