@@ -19,6 +19,7 @@
     <p>
     {% if session.get("user_id") %}
       Logged in as <strong>{{ session["first_name"] }}</strong>
+      <a href="{{ url_for('profile', user_id=session['user_id']) }}">My profile</a>
       <form method="POST" action="{{ url_for('logout') }}" style="display:inline">
         <button type="submit">Log out</button>
       </form>
