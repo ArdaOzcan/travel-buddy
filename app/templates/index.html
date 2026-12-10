@@ -20,6 +20,7 @@
     {% if session.get("user_id") %}
       Logged in as <strong>{{ session["first_name"] }}</strong>
       <a href="{{ url_for('profile.profile', user_id=session['user_id']) }}">My profile</a>
+      · <a href="{{ url_for('notifications.index') }}">Notifications ({{ pending_count }})</a>
       <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline">
         <button type="submit">Log out</button>
       </form>
