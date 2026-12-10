@@ -44,17 +44,30 @@ def profile_settings():
             if user is None:
                 abort(404, description="User can not be found.")
 
+            cur.execute("SELECT interest_id, name FROM Interest ORDER BY name;")
+            all_interests = cur.fetchall()
+            valid_interest_ids = {row["interest_id"] for row in all_interests}
+
+            cur.execute(
+                "SELECT interest_id FROM UserInterest WHERE user_id = %s;",
+                (user_id,),
+            )
+            selected_interest_ids = {row["interest_id"] for row in cur.fetchall()}
+
             if request.method == "GET":
                 form = dict(user)
-                form["birth_date"] = user["birth_date"].isoformat() if user["birth_date"] else ""
+                form["birth_date"] = (
+                    user["birth_date"].isoformat() if user["birth_date"] else ""
+                )
                 return render_template(
                     "profile_settings.html",
                     form=form,
                     genders=sorted(GENDERS),
                     travel_styles=sorted(TRAVEL_STYLES),
+                    all_interests=all_interests,
+                    selected_interest_ids=selected_interest_ids,
                 )
 
-            # ---------- POST: read + validate ----------
             f = request.form
             form = {
                 "email": f.get("email", "").strip().lower(),
@@ -68,9 +81,20 @@ def profile_settings():
                 "profile_photo_url": f.get("profile_photo_url", "").strip(),
             }
 
+            raw_interest_ids = f.getlist("interest_ids")
+            selected_interest_ids = {
+                int(iid)
+                for iid in raw_interest_ids
+                if iid.isdigit() and int(iid) in valid_interest_ids
+            }
+
             errors = []
 
-            if not form["email"] or "@" not in form["email"] or len(form["email"]) > 255:
+            if (
+                not form["email"]
+                or "@" not in form["email"]
+                or len(form["email"]) > 255
+            ):
                 errors.append("Please enter a valid email address.")
             if not form["first_name"] or len(form["first_name"]) > 50:
                 errors.append("First name is required (max 50 characters).")
@@ -98,20 +122,25 @@ def profile_settings():
                 len(form["profile_photo_url"]) > 255
                 or not form["profile_photo_url"].startswith(("http://", "https://"))
             ):
-                errors.append("Photo URL must start with http:// or https:// (max 255 characters).")
+                errors.append(
+                    "Photo URL must start with http:// or https:// (max 255 characters)."
+                )
 
             if errors:
                 for e in errors:
                     flash(e, "error")
-                return render_template(
-                    "profile_settings.html",
-                    form=form,
-                    genders=sorted(GENDERS),
-                    travel_styles=sorted(TRAVEL_STYLES),
-                ), 400
+                return (
+                    render_template(
+                        "profile_settings.html",
+                        form=form,
+                        genders=sorted(GENDERS),
+                        travel_styles=sorted(TRAVEL_STYLES),
+                        all_interests=all_interests,
+                        selected_interest_ids=selected_interest_ids,
+                    ),
+                    400,
+                )
 
-            # ---------- POST: save ----------
-            # empty optional fields become NULL
             cur.execute(
                 """
                 UPDATE "User"
@@ -139,16 +168,30 @@ def profile_settings():
                     user_id,
                 ),
             )
+
+            cur.execute("DELETE FROM UserInterest WHERE user_id = %s;", (user_id,))
+            if selected_interest_ids:
+                cur.executemany(
+                    "INSERT INTO UserInterest (user_id, interest_id) VALUES (%s, %s);",
+                    [(user_id, iid) for iid in sorted(selected_interest_ids)],
+                )
+
         connection.commit()
+        session["first_name"] = form["first_name"]
     except psycopg.errors.UniqueViolation:
         connection.rollback()
         flash("That email address is already in use.", "error")
-        return render_template(
-            "profile_settings.html",
-            form=form,
-            genders=sorted(GENDERS),
-            travel_styles=sorted(TRAVEL_STYLES),
-        ), 409
+        return (
+            render_template(
+                "profile_settings.html",
+                form=form,
+                genders=sorted(GENDERS),
+                travel_styles=sorted(TRAVEL_STYLES),
+                all_interests=all_interests,
+                selected_interest_ids=selected_interest_ids,
+            ),
+            409,
+        )
     except psycopg.Error as exc:
         connection.rollback()
         flash(f"Database error: {exc.diag.message_primary}", "error")
@@ -158,6 +201,7 @@ def profile_settings():
 
     flash("Your profile has been updated.", "success")
     return redirect(url_for("profile.profile", user_id=user_id))
+
 
 @profile_bp.route("/users/<int:user_id>", methods=["GET"])
 def profile(user_id):
@@ -195,27 +239,39 @@ def profile(user_id):
             )
 
             reviews = cur.fetchall()
+
+            cur.execute(
+                """
+                SELECT i.name
+                FROM UserInterest ui
+                JOIN Interest i ON i.interest_id = ui.interest_id
+                WHERE ui.user_id = %s
+                ORDER BY i.name;
+                """,
+                (user_id,),
+            )
+            interests = [row["name"] for row in cur.fetchall()]
     finally:
         connection.close()
 
     if user is None:
         abort(404, description="User can not be found.")
 
-    return render_template("profile.html", user=user, reviews=reviews)
+    return render_template("profile.html", user=user, reviews=reviews, interests=interests)
 
 
 @profile_bp.route("/users/<int:user_id>/reviews", methods=["POST"])
 def add_review(user_id):
 
-
     # only logged in users can add review
-    reviewer_id = session.get("user_id")   # yorumu yazanın id si sessiondan geliyor, böylece kimse başkası adına yorum yazamaz
+    reviewer_id = session.get(
+        "user_id"
+    )  # yorumu yazanın id si sessiondan geliyor, böylece kimse başkası adına yorum yazamaz
     if reviewer_id is None:
         flash("Please log in to write review.", "error")
         return redirect(url_for("auth.login"))
 
-
-    #read the form
+    # read the form
     comment = request.form.get("comment", "").strip() or None
 
     try:
@@ -224,13 +280,12 @@ def add_review(user_id):
         flash("Please choose a rating.", "error")
         return redirect(url_for("profile.profile", user_id=user_id))
 
-
     connection = get_db_connection()
     try:
         with connection.cursor() as cur:
 
             # accepted match + end of the trip, used SELECT 1 to chekc if there is at least one record
-            cur.execute(  
+            cur.execute(
                 """
                 SELECT 1 
                 FROM Match m
@@ -247,9 +302,11 @@ def add_review(user_id):
             )
 
             if cur.fetchone() is None:
-                flash("You can only review travelers you had an accepted match with, after both trips ended.", "error")
+                flash(
+                    "You can only review travelers you had an accepted match with, after both trips ended.",
+                    "error",
+                )
                 return redirect(url_for("profile.profile", user_id=user_id))
-
 
             # insert the review
             cur.execute(
@@ -274,5 +331,3 @@ def add_review(user_id):
 
     flash("Your review has been saved.", "success")
     return redirect(url_for("profile.profile", user_id=user_id))
-            
-

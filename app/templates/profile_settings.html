@@ -8,6 +8,9 @@
   textarea { min-height: 7rem; resize: vertical; }
   .row { display: flex; gap: 1rem; }
   .row > div { flex: 1; }
+  .interests-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
+  .interest-pill { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0; font-weight: 400; padding: 0.35rem 0.7rem; border: 1px solid #ccc; border-radius: 999px; cursor: pointer; user-select: none; }
+  .interest-pill input { width: auto; margin: 0; padding: 0; }
   .actions { margin-top: 1.5rem; display: flex; gap: 1rem; align-items: center; }
   .actions button { padding: 0.6rem 1.2rem; cursor: pointer; }
   small { color: #555; font-weight: 400; }
@@ -16,7 +19,7 @@
 {% block content %}
     <h1>Profile Settings</h1>
 
-    <form method="post" action="{{ url_for('profile.profile_settings') }}">
+    <form class="settings" method="post" action="{{ url_for('profile.profile_settings') }}">
       <label for="email">Email</label>
       <input id="email" type="email" name="email" maxlength="255" required
              value="{{ form.email or '' }}" />
@@ -71,6 +74,21 @@
           </select>
         </div>
       </div>
+
+      <label>Interests <small>(used to match you with travel buddies & destinations)</small></label>
+      {% if all_interests %}
+        <div class="interests-grid">
+          {% for item in all_interests %}
+            <label class="interest-pill">
+              <input type="checkbox" name="interest_ids" value="{{ item.interest_id }}"
+                     {{ "checked" if item.interest_id in selected_interest_ids }}>
+              <span>{{ item.name }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p><small>No interests configured in the database yet.</small></p>
+      {% endif %}
 
       <label for="bio">Bio <small>(max 500 characters)</small></label>
       <textarea id="bio" name="bio" maxlength="500">{{ form.bio or '' }}</textarea>

@@ -16,6 +16,10 @@
   {% if user.bio %}<p>{{ user.bio }}</p>{% endif %}
   {% if user.travel_style %}<p>Travel style: {{ user.travel_style }}</p>{% endif %}
 
+  {% if interests %}
+    <p><strong>Interests:</strong> {{ interests | join(", ") }}</p>
+  {% endif %}
+
   <h2>Reviews</h2>
   {% if user.review_count > 0 %}
     <p>Average rating: <strong>{{ user.avg_rating }}</strong> / 5 ({{ user.review_count }} reviews)</p>
