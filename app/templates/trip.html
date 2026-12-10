@@ -1,47 +1,14 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>Trip</title>
-    <style>
-      body {
-        font-family: system-ui, sans-serif;
-        max-width: 820px;
-        margin: 2rem auto;
-        padding: 0 1rem;
-      }
-      .overlap {
-        border: 1px solid #ccc;
-        border-radius: 8px;
-        padding: 0.75rem 1rem;
-        margin: 0.75rem 0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-      }
-      .overlap small {
-        color: #555;
-      }
-      button {
-        padding: 0.5rem 1rem;
-        cursor: pointer;
-      }
-      button:disabled {
-        cursor: default;
-      }
-      .flash {
-        background: #e6f7e6;
-        padding: 0.5rem 1rem;
-        border-radius: 6px;
-      }
-    </style>
-  </head>
-  <body>
-    {% with messages = get_flashed_messages() %} {% for m in messages %}
-    <p class="flash">{{ m }}</p>
-    {% endfor %} {% endwith %}
+{% extends "base.html" %}
+{% block title %}Trip to {{ destination_name }} — Travel Buddy{% endblock %}
 
+{% block extra_css %}
+  .overlap { border: 1px solid #ccc; border-radius: 8px; padding: 0.75rem 1rem; margin: 0.75rem 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .overlap small { color: #555; }
+  .overlap button { padding: 0.5rem 1rem; cursor: pointer; }
+  .overlap button:disabled { cursor: default; }
+{% endblock %}
+
+{% block content %}
     <h1>Trip to {{ destination_name }}</h1>
     <h2>From {{ start_date }} to {{ end_date }}</h2>
     <p><b>Travel Style:</b> {{ travel_style }}</p>
@@ -88,5 +55,4 @@
     {% endfor %} {% else %}
     <p><em>None of your trips overlap with this one.</em></p>
     {% endif %}
-  </body>
-</html>
+{% endblock %}

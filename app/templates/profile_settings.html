@@ -1,42 +1,20 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>Profile Settings</title>
-    <style>
-      body {
-        font-family: system-ui, sans-serif;
-        max-width: 620px;
-        margin: 2rem auto;
-        padding: 0 1rem;
-      }
-      label { display: block; margin-top: 1rem; font-weight: 600; }
-      input, select, textarea {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 0.5rem;
-        margin-top: 0.25rem;
-        font: inherit;
-      }
-      textarea { min-height: 7rem; resize: vertical; }
-      .row { display: flex; gap: 1rem; }
-      .row > div { flex: 1; }
-      .actions { margin-top: 1.5rem; display: flex; gap: 1rem; align-items: center; }
-      button { padding: 0.6rem 1.2rem; cursor: pointer; }
-      .flash { padding: 0.5rem 1rem; border-radius: 6px; margin: 0.5rem 0; }
-      .flash.error { background: #fde8e8; }
-      .flash.success { background: #e6f7e6; }
-      small { color: #555; font-weight: 400; }
-    </style>
-  </head>
-  <body>
-    <h1>Profile Settings</h1>
+{% extends "base.html" %}
+{% block title %}Profile Settings — Travel Buddy{% endblock %}
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, m in messages %}
-        <p class="flash {{ category }}">{{ m }}</p>
-      {% endfor %}
-    {% endwith %}
+{% block extra_css %}
+  form.settings { max-width: 620px; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  input, select, textarea { width: 100%; box-sizing: border-box; padding: 0.5rem; margin-top: 0.25rem; font: inherit; }
+  textarea { min-height: 7rem; resize: vertical; }
+  .row { display: flex; gap: 1rem; }
+  .row > div { flex: 1; }
+  .actions { margin-top: 1.5rem; display: flex; gap: 1rem; align-items: center; }
+  .actions button { padding: 0.6rem 1.2rem; cursor: pointer; }
+  small { color: #555; font-weight: 400; }
+{% endblock %}
+
+{% block content %}
+    <h1>Profile Settings</h1>
 
     <form method="post" action="{{ url_for('profile.profile_settings') }}">
       <label for="email">Email</label>
@@ -106,5 +84,4 @@
         <a href="{{ url_for('profile.profile', user_id=session['user_id']) }}">Cancel</a>
       </div>
     </form>
-  </body>
-</html>
+{% endblock %}

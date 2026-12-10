@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, session
 import os
 
 from .auth import auth_bp
@@ -15,3 +15,4 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(profile_bp)
 app.register_blueprint(recommendations_bp)
 app.register_blueprint(notifications_bp)
+
