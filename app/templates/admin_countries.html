@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Admin: Countries · Travel Buddy{% endblock %}
+
+{% block content %}
+  {% set active = 'countries' %}{% include "admin_nav.html" %}
+  <h1>Countries ({{ countries|length }})</h1>
+
+  <h3>Add a country</h3>
+  <form class="add" method="POST" action="{{ url_for('admin.add_country') }}">
+    <input name="name" placeholder="Name" maxlength="100" required>
+    <input name="iso2_code" placeholder="ISO2 (e.g. FR)" maxlength="2" size="8" required>
+    <input name="iso3_code" placeholder="ISO3 (e.g. FRA)" maxlength="3" size="8" required>
+    <input type="hidden" name="q" value="{{ q }}">
+    <button type="submit">Add</button>
+  </form>
+
+  <form class="search" method="GET" action="{{ url_for('admin.countries') }}">
+    <input name="q" value="{{ q }}" placeholder="Search by name or ISO code">
+    <button type="submit">Search</button>
+    {% if q %}<a href="{{ url_for('admin.countries') }}">Clear</a>{% endif %}
+  </form>
+
+  <table class="admin">
+    <tr><th>Name</th><th>ISO2</th><th>ISO3</th><th>Destinations</th><th></th></tr>
+    {% for c in countries %}
+    <tr>
+      <td><input form="c{{ c.country_id }}" name="name" value="{{ c.name }}" maxlength="100" required></td>
+      <td><input form="c{{ c.country_id }}" name="iso2_code" value="{{ c.iso2_code }}" maxlength="2" required></td>
+      <td><input form="c{{ c.country_id }}" name="iso3_code" value="{{ c.iso3_code }}" maxlength="3" required></td>
+      <td>{{ c.destination_count }}</td>
+      <td>
+        <div class="row-actions">
+          <form id="c{{ c.country_id }}" method="POST" action="{{ url_for('admin.update_country', country_id=c.country_id) }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <button type="submit">Save</button>
+          </form>
+          <form method="POST" action="{{ url_for('admin.delete_country', country_id=c.country_id) }}"
+                onsubmit='return confirm({{ ("Delete " ~ c.name ~ "?")|tojson }});'>
+            <input type="hidden" name="q" value="{{ q }}">
+            <button type="submit" {% if c.destination_count %}title="Has destinations: the database will refuse this"{% endif %}>Delete</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5">No countries found.</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

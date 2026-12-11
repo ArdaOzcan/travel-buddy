@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Admin: Interests · Travel Buddy{% endblock %}
+
+{% block content %}
+  {% set active = 'interests' %}{% include "admin_nav.html" %}
+  <h1>Interests ({{ interests|length }})</h1>
+
+  <h3>Add an interest</h3>
+  <form class="add" method="POST" action="{{ url_for('admin.add_interest') }}">
+    <input name="name" placeholder="Name" maxlength="50" required>
+    <input name="description" placeholder="Description (optional)" maxlength="255" size="50">
+    <button type="submit">Add</button>
+  </form>
+  <p class="muted">Deleting an interest also removes it from the profiles of the users who selected it.</p>
+
+  <table class="admin">
+    <tr><th>Name</th><th>Description</th><th>Users</th><th></th></tr>
+    {% for i in interests %}
+    <tr>
+      <td><input form="i{{ i.interest_id }}" name="name" value="{{ i.name }}" maxlength="50" required></td>
+      <td><input form="i{{ i.interest_id }}" name="description" value="{{ i.description or '' }}" maxlength="255"></td>
+      <td>{{ i.user_count }}</td>
+      <td>
+        <div class="row-actions">
+          <form id="i{{ i.interest_id }}" method="POST" action="{{ url_for('admin.update_interest', interest_id=i.interest_id) }}">
+            <button type="submit">Save</button>
+          </form>
+          <form method="POST" action="{{ url_for('admin.delete_interest', interest_id=i.interest_id) }}"
+                onsubmit='return confirm({{ ("Delete " ~ i.name ~ "? It will be removed from " ~ i.user_count ~ " profiles.")|tojson }});'>
+            <button type="submit">Delete</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+{% endblock %}

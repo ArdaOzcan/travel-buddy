@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Messages · Travel Buddy{% endblock %}
+
+{% block extra_css %}
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; vertical-align: top; }
+  .unread { display: inline-block; min-width: 1.4rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: #2563eb; color: #fff; font-size: 0.8rem; text-align: center; }
+  .muted { color: #6b7280; font-size: 0.85rem; }
+  .preview { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+{% endblock %}
+
+{% block content %}
+  <h1>Messages</h1>
+  <p class="muted">You can chat with travellers whose match request was accepted.</p>
+
+  {% if chats %}
+    <table>
+      <tr>
+        <th>Traveller</th><th>Destination</th><th>Last message</th><th>Unread</th><th></th>
+      </tr>
+      {% for c in chats %}
+      <tr>
+        <td><a href="{{ url_for('profile.profile', user_id=c.other_user_id) }}">{{ c.other_name }}</a></td>
+        <td>{{ c.city }}, {{ c.country }}</td>
+        <td>
+          {% if c.last_content %}
+            <div class="preview">{% if c.last_is_mine %}You: {% endif %}{{ c.last_content }}</div>
+            <div class="muted">{{ c.last_sent_at.strftime("%Y-%m-%d %H:%M") }}</div>
+          {% else %}
+            <span class="muted">No messages yet</span>
+          {% endif %}
+        </td>
+        <td>{% if c.unread %}<span class="unread">{{ c.unread }}</span>{% endif %}</td>
+        <td><a href="{{ url_for('messages.conversation', match_id=c.match_id) }}">Open chat</a></td>
+      </tr>
+      {% endfor %}
+    </table>
+  {% else %}
+    <p>No conversations yet. Accept a match request or get one accepted to start chatting.</p>
+  {% endif %}
+{% endblock %}

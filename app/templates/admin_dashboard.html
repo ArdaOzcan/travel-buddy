@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Admin · Travel Buddy{% endblock %}
+
+{% block extra_css %}
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; }
+  .card { border: 1px solid #ddd; border-radius: 8px; padding: 0.75rem 1rem; }
+  .card .n { font-size: 1.6rem; font-weight: 700; }
+{% endblock %}
+
+{% block content %}
+  {% set active = 'dashboard' %}{% include "admin_nav.html" %}
+  <h1>Admin overview</h1>
+  <div class="cards">
+    <div class="card"><div class="n">{{ stats.countries }}</div><a href="{{ url_for('admin.countries') }}">Countries</a></div>
+    <div class="card"><div class="n">{{ stats.destinations }}</div><a href="{{ url_for('admin.destinations') }}">Destinations</a></div>
+    <div class="card"><div class="n">{{ stats.interests }}</div><a href="{{ url_for('admin.interests') }}">Interests</a></div>
+    <div class="card"><div class="n">{{ stats.users }}</div><a href="{{ url_for('admin.users') }}">Users</a></div>
+    <div class="card"><div class="n">{{ stats.admins }}</div><a href="{{ url_for('admin.users', role='admin') }}">Admins</a></div>
+    <div class="card"><div class="n">{{ stats.suspended }}</div><a href="{{ url_for('admin.users', status='suspended') }}">Suspended users</a></div>
+    <div class="card"><div class="n">{{ stats.open_reports }}</div><span>Open reports</span></div>
+  </div>
+{% endblock %}

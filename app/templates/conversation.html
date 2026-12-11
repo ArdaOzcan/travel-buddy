@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Chat with {{ other.name }} · Travel Buddy{% endblock %}
+
+{% block extra_css %}
+  .chat { display: flex; flex-direction: column; gap: 0.5rem; margin: 1rem 0; }
+  .bubble { max-width: 75%; padding: 0.5rem 0.75rem; border-radius: 10px; background: #f3f4f6; }
+  .bubble.mine { align-self: flex-end; background: #dbeafe; }
+  .bubble .meta { font-size: 0.75rem; color: #6b7280; margin-bottom: 0.2rem; }
+  .bubble .text { white-space: pre-wrap; word-wrap: break-word; }
+  .muted { color: #6b7280; font-size: 0.9rem; }
+  form.send { display: flex; gap: 0.5rem; margin-top: 1rem; }
+  form.send textarea { flex: 1; padding: 0.5rem; font: inherit; min-height: 3rem; }
+  form.send button { padding: 0.5rem 1rem; }
+{% endblock %}
+
+{% block content %}
+  <p><a href="{{ url_for('messages.inbox') }}">← All messages</a></p>
+  <h1>Chat with <a href="{{ url_for('profile.profile', user_id=other.user_id) }}">{{ other.name }}</a></h1>
+  <p class="muted">
+    {{ match.city }}, {{ match.country }} ·
+    trips {{ match.a_start }} to {{ match.a_end }} and {{ match.b_start }} to {{ match.b_end }}
+  </p>
+
+  <div class="chat">
+    {% for m in chat %}
+      <div class="bubble {{ 'mine' if m.sender_id == session['user_id'] }}">
+        <div class="meta">
+          {{ "You" if m.sender_id == session['user_id'] else m.sender_name }} ·
+          {{ m.sent_at.strftime("%Y-%m-%d %H:%M") }}
+        </div>
+        <div class="text">{{ m.content }}</div>
+      </div>
+    {% else %}
+      <p class="muted">No messages yet. Say hello!</p>
+    {% endfor %}
+  </div>
+
+  <form class="send" id="bottom" method="POST" action="{{ url_for('messages.send_message', match_id=match.match_id) }}">
+    <textarea name="content" maxlength="{{ max_length }}" placeholder="Write a message..." required></textarea>
+    <button type="submit">Send</button>
+  </form>
+{% endblock %}

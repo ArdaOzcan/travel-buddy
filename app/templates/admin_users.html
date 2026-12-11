@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Admin: Users · Travel Buddy{% endblock %}
+
+{% block content %}
+  {% set active = 'users' %}{% include "admin_nav.html" %}
+  <h1>User accounts</h1>
+
+  <form class="search" method="GET" action="{{ url_for('admin.users') }}">
+    <input name="q" value="{{ q }}" placeholder="E-mail or name">
+    <select name="status">
+      <option value="">Any status</option>
+      {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}
+    </select>
+    <select name="role">
+      <option value="">Any role</option>
+      {% for r in roles %}<option value="{{ r }}" {{ 'selected' if r == role }}>{{ r }}</option>{% endfor %}
+    </select>
+    <button type="submit">Search</button>
+  </form>
+  <p class="muted">Showing at most {{ limit }} users, most reported first. Deleting a user also deletes their trips, matches, messages, activities and reviews.</p>
+
+  <table class="admin">
+    <tr><th>User</th><th>E-mail</th><th>Open / all reports</th><th>Role</th><th>Status</th><th></th></tr>
+    {% for u in users %}
+    <tr>
+      <td><a href="{{ url_for('profile.profile', user_id=u.user_id) }}">{{ u.full_name }}</a></td>
+      <td>{{ u.email }}</td>
+      <td>{{ u.open_reports }} / {{ u.all_reports }}</td>
+      {% if u.user_id == session['user_id'] %}
+        <td>{{ u.role }}</td><td>{{ u.account_status }}</td><td class="muted">(you)</td>
+      {% else %}
+        <td>
+          <select form="u{{ u.user_id }}" name="role">
+            {% for r in roles %}<option value="{{ r }}" {{ 'selected' if r == u.role }}>{{ r }}</option>{% endfor %}
+          </select>
+        </td>
+        <td>
+          <select form="u{{ u.user_id }}" name="account_status">
+            {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == u.account_status }}>{{ s }}</option>{% endfor %}
+          </select>
+        </td>
+        <td>
+          <div class="row-actions">
+            <form id="u{{ u.user_id }}" method="POST" action="{{ url_for('admin.update_user', user_id=u.user_id) }}">
+              <input type="hidden" name="q" value="{{ q }}">
+              <button type="submit">Save</button>
+            </form>
+            <form method="POST" action="{{ url_for('admin.delete_user', user_id=u.user_id) }}"
+                  onsubmit='return confirm({{ ("Delete the account of " ~ u.full_name ~ "? This cannot be undone.")|tojson }});'>
+              <input type="hidden" name="q" value="{{ q }}">
+              <button type="submit">Delete</button>
+            </form>
+          </div>
+        </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="6">No users found.</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

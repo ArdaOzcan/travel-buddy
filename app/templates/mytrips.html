@@ -94,6 +94,11 @@
                             {{ m.other_traveler_name }}
                           </a>
                           <div class="muted">{{ m.other_start_date }} → {{ m.other_end_date }}</div>
+                          {% if m.status == "accepted" %}
+                            <div>
+                              <a href="{{ url_for('messages.conversation', match_id=m.match_id) }}">Chat →</a>
+                            </div>
+                          {% endif %}
                           {% if m.direction == "incoming" and m.status == "pending" %}
                             <div>
                               <a href="{{ url_for('notifications.index') }}">Respond in Notifications →</a>
