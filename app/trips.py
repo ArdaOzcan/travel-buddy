@@ -1,4 +1,5 @@
 from datetime import date
+from urllib.parse import urlsplit
 
 import psycopg
 from flask import (
@@ -300,16 +301,46 @@ def create_trip():
 
     return redirect(url_for("trips.index"))
 
+def _safe_redirect_target(fallback_endpoint: str = "trips.index") -> str:
+    ref = request.referrer
+    if not ref:
+        return url_for(fallback_endpoint)
+    parsed = urlsplit(ref)
+    host_parsed = urlsplit(request.host_url)
+    if (parsed.scheme in ("", "http", "https")) and (
+        parsed.netloc == "" or parsed.netloc == host_parsed.netloc
+    ):
+        return ref
+    return url_for(fallback_endpoint)
 
 @trips_bp.route("/trips/<int:trip_id>/delete", methods=["POST"])
 def delete_trip(trip_id):
+    user_id = session.get("user_id")
+    if user_id is None:
+        flash("Please log in first.", "error")
+        return redirect(url_for("auth.login"))
+
+    target = _safe_redirect_target("trips.index")
+
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute("DELETE FROM Trip WHERE trip_id = %s;", (trip_id,))
+            cur.execute(
+                "DELETE FROM Trip WHERE trip_id = %s AND user_id = %s;",
+                (trip_id, user_id),
+            )
+            deleted = cur.rowcount
         conn.commit()
-        flash("Trip deleted.", "success")
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(target)
     finally:
         conn.close()
 
-    return redirect(url_for("trips.index"))
+    if deleted:
+        flash("Trip deleted.", "success")
+    else:
+        flash("Trip not found or you don't have permission to delete it.", "error")
+
+    return redirect(target)
