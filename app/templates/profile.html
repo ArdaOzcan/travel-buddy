@@ -6,12 +6,19 @@
   th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
   .muted { color: #6b7280; font-size: 0.88rem; }
   .badge-overlap { color: #166534; font-size: 0.85rem; font-weight: 600; }
+  .profile-actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0 1rem; }
+  .btn-link { display: inline-block; padding: 0.35rem 0.75rem; border: 1px solid #d1d5db; border-radius: 6px; text-decoration: none; color: #111827; background: #f9fafb; font-size: 0.9rem; }
+  .btn-link:hover { background: #f3f4f6; }
+  .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
 {% endblock %}
 
 {% block content %}
   <h1>{{ user.first_name }} {{ user.last_name }}</h1>
   {% if is_own_profile %}
-    <p><a href="{{ url_for('profile.profile_settings') }}">Edit profile</a></p>
+    <div class="profile-actions">
+      <a class="btn-link" href="{{ url_for('mytrips.my_trips') }}">My Trips &amp; Matches</a>
+      <a class="btn-link" href="{{ url_for('profile.profile_settings') }}">Edit profile</a>
+    </div>
   {% endif %}
 
   {% if user.bio %}<p>{{ user.bio }}</p>{% endif %}
@@ -20,7 +27,12 @@
     <p><strong>Interests:</strong> {{ interests | join(", ") }}</p>
   {% endif %}
 
-  <h2>Upcoming Trips ({{ upcoming_trips|length }})</h2>
+  <div class="section-head">
+    <h2>Upcoming Trips ({{ upcoming_trips|length }})</h2>
+    {% if is_own_profile %}
+      <a href="{{ url_for('mytrips.my_trips') }}">View all My Trips &amp; Matches →</a>
+    {% endif %}
+  </div>
   {% if upcoming_trips %}
     <table>
       <thead>
