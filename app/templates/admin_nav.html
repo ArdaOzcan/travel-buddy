@@ -1,0 +1,22 @@
+<style>
+  .admin-nav { display: flex; gap: 1rem; margin-bottom: 1rem; padding: 0.5rem 0.75rem; background: #f3f4f6; border-radius: 6px; flex-wrap: wrap; }
+  .admin-nav a.active { font-weight: 700; }
+  table.admin { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.92rem; }
+  table.admin th, table.admin td { border: 1px solid #ddd; padding: 0.35rem 0.45rem; text-align: left; vertical-align: middle; }
+  table.admin input, table.admin select { padding: 0.25rem; font-size: 0.9rem; width: 100%; box-sizing: border-box; }
+  .row-actions { display: flex; gap: 0.3rem; white-space: nowrap; }
+  .row-actions button { padding: 0.25rem 0.5rem; font-size: 0.85rem; cursor: pointer; }
+  form.add { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-end; margin: 0.5rem 0 1rem; }
+  form.add input, form.add select, form.add button { padding: 0.4rem; font-size: 0.92rem; }
+  form.search { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+  form.search input, form.search select, form.search button { padding: 0.4rem; }
+  .muted { color: #6b7280; font-size: 0.85rem; }
+</style>
+<div class="admin-nav">
+  <strong>Admin:</strong>
+  <a href="{{ url_for('admin.dashboard') }}" class="{{ 'active' if active == 'dashboard' }}">Overview</a>
+  <a href="{{ url_for('admin.countries') }}" class="{{ 'active' if active == 'countries' }}">Countries</a>
+  <a href="{{ url_for('admin.destinations') }}" class="{{ 'active' if active == 'destinations' }}">Destinations</a>
+  <a href="{{ url_for('admin.interests') }}" class="{{ 'active' if active == 'interests' }}">Interests</a>
+  <a href="{{ url_for('admin.users') }}" class="{{ 'active' if active == 'users' }}">Users</a>
+</div>

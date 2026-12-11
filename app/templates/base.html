@@ -26,7 +26,13 @@
 
     <div class="links">
       {% if session.get("user_id") %}
+        {% if session.get("role") == "admin" %}
+          <a href="{{ url_for('admin.dashboard') }}"><strong>Admin</strong></a>
+        {% endif %}
         <a href="{{ url_for('mytrips.my_trips') }}">My Trips</a>
+        <a href="{{ url_for('messages.inbox') }}">
+          Messages{% if unread_count %} ({{ unread_count }}){% endif %}
+        </a>
         <a href="{{ url_for('notifications.index') }}">
           Notifications{% if pending_count %} ({{ pending_count }}){% endif %}
         </a>
