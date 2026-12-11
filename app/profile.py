@@ -205,16 +205,18 @@ def profile_settings():
 
 @profile_bp.route("/users/<int:user_id>", methods=["GET"])
 def profile(user_id):
+    viewer_id = session.get("user_id")
+    is_own_profile = viewer_id == user_id
+
     connection = get_db_connection()
     try:
         with connection.cursor() as cur:
-
             # 1 - user info + average rating + number of reviews
             cur.execute(
                 """
-                SELECT u.user_id, u.first_name, u.last_name, u.bio, u.travel_style, 
-                        ROUND(AVG(r.rating), 2) AS avg_rating,
-                        COUNT(r.review_id) AS review_count
+                SELECT u.user_id, u.first_name, u.last_name, u.bio, u.travel_style,
+                       ROUND(AVG(r.rating), 2) AS avg_rating,
+                       COUNT(r.review_id) AS review_count
                 FROM "User" u
                 LEFT JOIN Review r ON r.reviewed_user_id = u.user_id
                 WHERE u.user_id = %s
@@ -222,9 +224,67 @@ def profile(user_id):
                 """,
                 (user_id,),
             )
-
             user = cur.fetchone()
+            if user is None:
+                abort(404, description="User can not be found.")
 
+            # 2 - user's interests
+            cur.execute(
+                """
+                SELECT i.name
+                FROM UserInterest ui
+                JOIN Interest i ON i.interest_id = ui.interest_id
+                WHERE ui.user_id = %s
+                ORDER BY i.name;
+                """,
+                (user_id,),
+            )
+            interests = [row["name"] for row in cur.fetchall()]
+
+            # 3 - user's trips (include private trips only on own profile)
+            visibility_clause = "" if is_own_profile else "AND t.visibility = 'public'"
+            cur.execute(
+                f"""
+                SELECT t.trip_id,
+                       t.destination_id,
+                       t.start_date,
+                       t.end_date,
+                       t.travel_style,
+                       t.visibility,
+                       (t.end_date >= CURRENT_DATE) AS is_upcoming,
+                       d.name AS city,
+                       c.name AS country_name,
+                       COALESCE(ov.max_overlap_days, 0) AS overlap_days
+                FROM Trip t
+                JOIN Destination d ON d.destination_id = t.destination_id
+                JOIN Country c     ON c.country_id = d.country_id
+                LEFT JOIN LATERAL (
+                    SELECT MAX(
+                        LEAST(t.end_date, mt.end_date)
+                        - GREATEST(t.start_date, mt.start_date) + 1
+                    ) AS max_overlap_days
+                    FROM Trip mt
+                    WHERE mt.user_id = %(viewer_id)s
+                      AND mt.destination_id = t.destination_id
+                      AND mt.start_date <= t.end_date
+                      AND mt.end_date   >= t.start_date
+                ) ov ON %(viewer_id)s IS NOT NULL AND NOT %(is_own)s
+                WHERE t.user_id = %(target_id)s
+                  {visibility_clause}
+                ORDER BY t.start_date DESC;
+                """,
+                {
+                    "target_id": user_id,
+                    "viewer_id": viewer_id,
+                    "is_own": is_own_profile,
+                },
+            )
+            all_trips = cur.fetchall()
+            upcoming_trips = [t for t in all_trips if t["is_upcoming"]]
+            upcoming_trips.reverse()  # soonest upcoming trip first
+            past_trips = [t for t in all_trips if not t["is_upcoming"]]
+
+            # 4 - reviews
             cur.execute(
                 """
                 SELECT r.rating, r.comment, r.created_at,
@@ -237,27 +297,19 @@ def profile(user_id):
                 """,
                 (user_id,),
             )
-
             reviews = cur.fetchall()
-
-            cur.execute(
-                """
-                SELECT i.name
-                FROM UserInterest ui
-                JOIN Interest i ON i.interest_id = ui.interest_id
-                WHERE ui.user_id = %s
-                ORDER BY i.name;
-                """,
-                (user_id,),
-            )
-            interests = [row["name"] for row in cur.fetchall()]
     finally:
         connection.close()
 
-    if user is None:
-        abort(404, description="User can not be found.")
-
-    return render_template("profile.html", user=user, reviews=reviews, interests=interests)
+    return render_template(
+        "profile.html",
+        user=user,
+        interests=interests,
+        upcoming_trips=upcoming_trips,
+        past_trips=past_trips,
+        reviews=reviews,
+        is_own_profile=is_own_profile,
+    )
 
 
 @profile_bp.route("/users/<int:user_id>/reviews", methods=["POST"])
@@ -339,8 +391,7 @@ def top_travelers_q03():
     try:
         with connection.cursor() as cur:
             # Q-03: top rated travelers with at least 3 reviews
-            cur.execute(
-                """
+            cur.execute("""
                 SELECT u.user_id,
                        u.first_name || ' ' || u.last_name AS full_name,
                        COUNT(*)                AS review_count,
@@ -352,8 +403,7 @@ def top_travelers_q03():
                 HAVING COUNT(*) >= 3
                 ORDER BY avg_rating DESC, review_count DESC
                 LIMIT 10;
-                """
-            )
+                """)
             travelers = cur.fetchall()
     finally:
         connection.close()

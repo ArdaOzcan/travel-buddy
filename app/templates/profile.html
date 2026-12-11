@@ -2,22 +2,98 @@
 {% block title %}{{ user.first_name }} {{ user.last_name }} — Travel Buddy{% endblock %}
 
 {% block extra_css %}
-  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; margin-bottom: 1.5rem; }
   th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
+  .muted { color: #6b7280; font-size: 0.88rem; }
+  .badge-overlap { color: #166534; font-size: 0.85rem; font-weight: 600; }
 {% endblock %}
 
 {% block content %}
   <h1>{{ user.first_name }} {{ user.last_name }}</h1>
-
-  {% if session.get("user_id") == user.user_id %}
-  <p><a href="{{ url_for('profile.profile_settings') }}">Edit profile</a></p>
+  {% if is_own_profile %}
+    <p><a href="{{ url_for('profile.profile_settings') }}">Edit profile</a></p>
   {% endif %}
 
   {% if user.bio %}<p>{{ user.bio }}</p>{% endif %}
-  {% if user.travel_style %}<p>Travel style: {{ user.travel_style }}</p>{% endif %}
-
+  {% if user.travel_style %}<p><strong>Travel style:</strong> {{ user.travel_style|capitalize }}</p>{% endif %}
   {% if interests %}
     <p><strong>Interests:</strong> {{ interests | join(", ") }}</p>
+  {% endif %}
+
+  <h2>Upcoming Trips ({{ upcoming_trips|length }})</h2>
+  {% if upcoming_trips %}
+    <table>
+      <thead>
+        <tr>
+          <th>Destination</th>
+          <th>Dates</th>
+          <th>Style</th>
+          {% if is_own_profile %}<th>Visibility</th>{% endif %}
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in upcoming_trips %}
+        <tr>
+          <td>
+            <a href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">
+              {{ t.city }}, {{ t.country_name }}
+            </a>
+            {% if not is_own_profile and t.overlap_days > 0 %}
+              <div class="badge-overlap">Overlaps {{ t.overlap_days }} day{{ "s" if t.overlap_days != 1 }}</div>
+            {% endif %}
+          </td>
+          <td>{{ t.start_date }} → {{ t.end_date }}</td>
+          <td>{{ (t.travel_style or "")|capitalize }}</td>
+          {% if is_own_profile %}
+            <td>{{ t.visibility|capitalize }}</td>
+          {% endif %}
+          <td>
+            <a href="{{ url_for('trips.trips', trip_id=t.trip_id) }}">
+              {{ "View & Match" if not is_own_profile and t.overlap_days > 0 else "Details" }}
+            </a>
+            {% if is_own_profile %}
+              -
+              <form method="POST" action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}" style="display:inline">
+                <button type="submit">Delete</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">
+      No upcoming trips.
+      {% if is_own_profile %}<a href="{{ url_for('trips.index') }}">Plan a trip</a>.{% endif %}
+    </p>
+  {% endif %}
+
+  {% if past_trips %}
+    <h2>Past Trips ({{ past_trips|length }})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Destination</th>
+          <th>Dates</th>
+          <th>Style</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in past_trips %}
+        <tr>
+          <td>
+            <a href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">
+              {{ t.city }}, {{ t.country_name }}
+            </a>
+          </td>
+          <td>{{ t.start_date }} → {{ t.end_date }}</td>
+          <td>{{ (t.travel_style or "")|capitalize }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   {% endif %}
 
   <h2>Reviews</h2>
@@ -37,7 +113,8 @@
   {% else %}
     <p>No reviews yet.</p>
   {% endif %}
-    {% if session.get("user_id") and session["user_id"] != user.user_id %}
+
+  {% if session.get("user_id") and session["user_id"] != user.user_id %}
     <h2>Write a review</h2>
     <form method="POST" action="{{ url_for('profile.add_review', user_id=user.user_id) }}">
       <select name="rating" required>
