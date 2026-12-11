@@ -1,0 +1,568 @@
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from functools import wraps
+
+import psycopg
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+
+from .db import get_db_connection
+
+activity_bp = Blueprint("activity", __name__)
+
+ALLOWED_ACTIVITY_STATUSES = {"active", "cancelled", "completed"}
+
+
+def login_required(view_func):
+    """Ensure the user is logged in via the app's session-based auth."""
+    @wraps(view_func)
+    def wrapped(*args, **kwargs):
+        if session.get("user_id") is None:
+            flash("Please log in to continue.", "error")
+            return redirect(url_for("auth.login"))
+        return view_func(*args, **kwargs)
+
+    return wrapped
+
+
+def _parse_datetime(value: str):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _parse_cost(value: str):
+    if not value:
+        return None, None
+    try:
+        cost = Decimal(value)
+        if cost < 0:
+            return None, "Estimated cost cannot be negative."
+        return cost, None
+    except InvalidOperation:
+        return None, "Please enter a valid estimated cost."
+
+
+@activity_bp.route("/activities", methods=["GET"])
+def list_activities():
+    viewer_id = session.get("user_id")
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT a.activity_id,
+                       a.organizer_id,
+                       a.destination_id,
+                       a.title,
+                       a.description,
+                       a.start_time,
+                       a.end_time,
+                       a.meeting_point,
+                       a.estimated_cost,
+                       a.max_participants,
+                       a.status,
+                       a.created_at,
+                       d.name   AS city,
+                       d.region AS region,
+                       c.name   AS country_name,
+                       u.first_name || ' ' || u.last_name AS organizer_name,
+                       COALESCE(pc.joined_count, 0)       AS joined_count,
+                       my_ap.status                       AS my_status,
+                       CASE
+                           WHEN %(viewer_id)s IS NULL OR a.organizer_id = %(viewer_id)s THEN FALSE
+                           ELSE EXISTS (
+                               SELECT 1
+                               FROM Match m
+                               JOIN Trip t1 ON t1.trip_id = m.requester_trip_id
+                               JOIN Trip t2 ON t2.trip_id = m.target_trip_id
+                               WHERE m.status = 'accepted'
+                                 AND (
+                                     (t1.user_id = %(viewer_id)s AND t2.user_id = a.organizer_id)
+                                     OR
+                                     (t1.user_id = a.organizer_id AND t2.user_id = %(viewer_id)s)
+                                 )
+                           )
+                       END AS has_accepted_match
+                FROM Activity a
+                JOIN Destination d ON d.destination_id = a.destination_id
+                JOIN Country c     ON c.country_id = d.country_id
+                JOIN "User" u      ON u.user_id = a.organizer_id
+                LEFT JOIN (
+                    SELECT activity_id, COUNT(*) AS joined_count
+                    FROM ActivityParticipant
+                    WHERE status = 'joined'
+                    GROUP BY activity_id
+                ) pc ON pc.activity_id = a.activity_id
+                LEFT JOIN ActivityParticipant my_ap
+                       ON my_ap.activity_id = a.activity_id
+                      AND my_ap.user_id = %(viewer_id)s
+                WHERE a.status = 'active'
+                   OR a.organizer_id = %(viewer_id)s
+                ORDER BY (a.status = 'active') DESC, a.start_time ASC, a.activity_id DESC;
+                """,
+                {"viewer_id": viewer_id},
+            )
+            activities = cur.fetchall()
+
+            user_trips = []
+            if viewer_id is not None:
+                cur.execute(
+                    """
+                    SELECT t.trip_id,
+                           t.destination_id,
+                           t.start_date,
+                           t.end_date,
+                           d.name AS city,
+                           c.name AS country_name
+                    FROM Trip t
+                    JOIN Destination d ON d.destination_id = t.destination_id
+                    JOIN Country c     ON c.country_id = d.country_id
+                    WHERE t.user_id = %s
+                    ORDER BY t.start_date DESC;
+                    """,
+                    (viewer_id,),
+                )
+                user_trips = cur.fetchall()
+    except psycopg.Error as exc:
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("trips.index"))
+    finally:
+        conn.close()
+
+    return render_template(
+        "activity.html",
+        activities=activities,
+        user_trips=user_trips,
+        viewer_id=viewer_id,
+    )
+
+
+@activity_bp.route("/activities", methods=["POST"])
+@login_required
+def create_activity():
+    organizer_id = session["user_id"]
+
+    destination_id_raw = request.form.get("destination_id", "").strip()
+    title = request.form.get("title", "").strip()
+    description = request.form.get("description", "").strip() or None
+    start_raw = request.form.get("start_time", "").strip()
+    end_raw = request.form.get("end_time", "").strip()
+    meeting_point = request.form.get("meeting_point", "").strip() or None
+    cost_raw = request.form.get("estimated_cost", "").strip()
+    max_part_raw = request.form.get("max_participants", "").strip()
+
+    if not all([destination_id_raw, title, start_raw, max_part_raw]):
+        flash("Destination, title, start time, and max participants are required.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    if len(title) > 100:
+        flash("Title can be at most 100 characters.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    if meeting_point and len(meeting_point) > 255:
+        flash("Meeting point can be at most 255 characters.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    try:
+        destination_id = int(destination_id_raw)
+        max_participants = int(max_part_raw)
+    except ValueError:
+        flash("Invalid destination or max participants value.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    if max_participants < 2:
+        flash("Max participants must be at least 2.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    start_time = _parse_datetime(start_raw)
+    if start_time is None:
+        flash("Please enter a valid start time.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    end_time = None
+    if end_raw:
+        end_time = _parse_datetime(end_raw)
+        if end_time is None:
+            flash("Please enter a valid end time.", "error")
+            return redirect(url_for("activity.list_activities"))
+        if end_time <= start_time:
+            flash("End time must be after start time.", "error")
+            return redirect(url_for("activity.list_activities"))
+
+    estimated_cost, cost_err = _parse_cost(cost_raw)
+    if cost_err:
+        flash(cost_err, "error")
+        return redirect(url_for("activity.list_activities"))
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            # Verify organizer has a Trip at this destination covering the activity date
+            cur.execute(
+                """
+                SELECT 1
+                FROM Trip
+                WHERE user_id = %s
+                  AND destination_id = %s
+                  AND start_date <= %s::date
+                  AND end_date   >= %s::date
+                LIMIT 1;
+                """,
+                (organizer_id, destination_id, start_time, start_time),
+            )
+            if cur.fetchone() is None:
+                conn.rollback()
+                flash(
+                    "You can only create an activity at a destination and date covered by one of your trips.",
+                    "error",
+                )
+                return redirect(url_for("activity.list_activities"))
+
+            cur.execute(
+                """
+                INSERT INTO Activity (
+                    organizer_id, destination_id, title, description,
+                    start_time, end_time, meeting_point, estimated_cost, max_participants
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING activity_id;
+                """,
+                (
+                    organizer_id,
+                    destination_id,
+                    title,
+                    description,
+                    start_time,
+                    end_time,
+                    meeting_point,
+                    estimated_cost,
+                    max_participants,
+                ),
+            )
+            new_activity_id = cur.fetchone()["activity_id"]
+
+            # Automatically register the organizer as a joined participant
+            cur.execute(
+                """
+                INSERT INTO ActivityParticipant (user_id, activity_id, status)
+                VALUES (%s, %s, 'joined');
+                """,
+                (organizer_id, new_activity_id),
+            )
+        conn.commit()
+        flash("Shared activity created!", "success")
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+    finally:
+        conn.close()
+
+    return redirect(url_for("activity.list_activities"))
+
+
+@activity_bp.route("/activities/<int:activity_id>/update", methods=["POST"])
+@login_required
+def update_activity(activity_id: int):
+    organizer_id = session["user_id"]
+
+    title = request.form.get("title", "").strip()
+    description = request.form.get("description", "").strip() or None
+    meeting_point = request.form.get("meeting_point", "").strip() or None
+    cost_raw = request.form.get("estimated_cost", "").strip()
+    max_part_raw = request.form.get("max_participants", "").strip()
+    status = request.form.get("status", "active").strip()
+
+    if not title or len(title) > 100:
+        flash("Title is required (max 100 characters).", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    if meeting_point and len(meeting_point) > 255:
+        flash("Meeting point can be at most 255 characters.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    if status not in ALLOWED_ACTIVITY_STATUSES:
+        flash("Invalid activity status.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    try:
+        max_participants = int(max_part_raw)
+    except ValueError:
+        flash("Invalid max participants value.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    if max_participants < 2:
+        flash("Max participants must be at least 2.", "error")
+        return redirect(url_for("activity.list_activities"))
+
+    estimated_cost, cost_err = _parse_cost(cost_raw)
+    if cost_err:
+        flash(cost_err, "error")
+        return redirect(url_for("activity.list_activities"))
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT COUNT(*) AS joined_count
+                FROM ActivityParticipant
+                WHERE activity_id = %s AND status = 'joined';
+                """,
+                (activity_id,),
+            )
+            joined_count = cur.fetchone()["joined_count"]
+            if max_participants < joined_count:
+                conn.rollback()
+                flash(
+                    f"Max participants cannot be less than current joined count ({joined_count}).",
+                    "error",
+                )
+                return redirect(url_for("activity.list_activities"))
+
+            cur.execute(
+                """
+                UPDATE Activity
+                SET title = %s,
+                    description = %s,
+                    meeting_point = %s,
+                    estimated_cost = %s,
+                    max_participants = %s,
+                    status = %s
+                WHERE activity_id = %s
+                  AND organizer_id = %s;
+                """,
+                (
+                    title,
+                    description,
+                    meeting_point,
+                    estimated_cost,
+                    max_participants,
+                    status,
+                    activity_id,
+                    organizer_id,
+                ),
+            )
+            updated = cur.rowcount
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("activity.list_activities"))
+    finally:
+        conn.close()
+
+    if updated:
+        flash("Activity updated.", "success")
+    else:
+        flash("Activity not found or you are not the organizer.", "error")
+
+    return redirect(url_for("activity.list_activities"))
+
+
+@activity_bp.route("/activities/<int:activity_id>/cancel", methods=["POST"])
+@login_required
+def cancel_activity(activity_id: int):
+    organizer_id = session["user_id"]
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE Activity
+                SET status = 'cancelled'
+                WHERE activity_id = %s
+                  AND organizer_id = %s;
+                """,
+                (activity_id, organizer_id),
+            )
+            updated = cur.rowcount
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("activity.list_activities"))
+    finally:
+        conn.close()
+
+    if updated:
+        flash("Activity cancelled.", "success")
+    else:
+        flash("Activity not found or you are not the organizer.", "error")
+
+    return redirect(url_for("activity.list_activities"))
+
+
+@activity_bp.route("/activities/<int:activity_id>/delete", methods=["POST"])
+@login_required
+def delete_activity(activity_id: int):
+    organizer_id = session["user_id"]
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM Activity WHERE activity_id = %s AND organizer_id = %s;",
+                (activity_id, organizer_id),
+            )
+            deleted = cur.rowcount
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("activity.list_activities"))
+    finally:
+        conn.close()
+
+    if deleted:
+        flash("Activity deleted.", "success")
+    else:
+        flash("Activity not found or you are not the organizer.", "error")
+
+    return redirect(url_for("activity.list_activities"))
+
+
+@activity_bp.route("/activities/<int:activity_id>/join", methods=["POST"])
+@login_required
+def join_activity(activity_id: int):
+    user_id = session["user_id"]
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT activity_id, organizer_id, max_participants, status
+                FROM Activity
+                WHERE activity_id = %s
+                FOR UPDATE;
+                """,
+                (activity_id,),
+            )
+            activity = cur.fetchone()
+            if activity is None:
+                conn.rollback()
+                flash("Activity not found.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            if activity["status"] != "active":
+                conn.rollback()
+                flash("You can only join active activities.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            if activity["organizer_id"] == user_id:
+                conn.rollback()
+                flash("You are the organizer of this activity.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            # FR-07: Must have an accepted match with the organizer (in either direction)
+            cur.execute(
+                """
+                SELECT 1
+                FROM Match m
+                JOIN Trip t1 ON t1.trip_id = m.requester_trip_id
+                JOIN Trip t2 ON t2.trip_id = m.target_trip_id
+                WHERE m.status = 'accepted'
+                  AND (
+                      (t1.user_id = %s AND t2.user_id = %s)
+                      OR
+                      (t1.user_id = %s AND t2.user_id = %s)
+                  )
+                LIMIT 1;
+                """,
+                (user_id, activity["organizer_id"], activity["organizer_id"], user_id),
+            )
+            if cur.fetchone() is None:
+                conn.rollback()
+                flash(
+                    "You can only join activities organized by travelers you have an accepted match with.",
+                    "error",
+                )
+                return redirect(url_for("activity.list_activities"))
+
+            cur.execute(
+                """
+                SELECT status
+                FROM ActivityParticipant
+                WHERE user_id = %s AND activity_id = %s;
+                """,
+                (user_id, activity_id),
+            )
+            existing = cur.fetchone()
+            if existing is not None and existing["status"] == "joined":
+                conn.rollback()
+                flash("You have already joined this activity.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            # Capacity check: COUNT(status='joined') < max_participants
+            cur.execute(
+                """
+                SELECT COUNT(*) AS joined_count
+                FROM ActivityParticipant
+                WHERE activity_id = %s AND status = 'joined';
+                """,
+                (activity_id,),
+            )
+            joined_count = cur.fetchone()["joined_count"]
+            if joined_count >= activity["max_participants"]:
+                conn.rollback()
+                flash("This activity has reached its maximum participant capacity.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            cur.execute(
+                """
+                INSERT INTO ActivityParticipant (user_id, activity_id, status, joined_at)
+                VALUES (%s, %s, 'joined', CURRENT_TIMESTAMP)
+                ON CONFLICT (user_id, activity_id)
+                DO UPDATE SET status = 'joined', joined_at = CURRENT_TIMESTAMP;
+                """,
+                (user_id, activity_id),
+            )
+        conn.commit()
+        flash("You joined the activity!", "success")
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+    finally:
+        conn.close()
+
+    return redirect(url_for("activity.list_activities"))
+
+
+@activity_bp.route("/activities/<int:activity_id>/leave", methods=["POST"])
+@login_required
+def leave_activity(activity_id: int):
+    user_id = session["user_id"]
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE ActivityParticipant
+                SET status = 'left'
+                WHERE activity_id = %s
+                  AND user_id = %s
+                  AND status = 'joined';
+                """,
+                (activity_id, user_id),
+            )
+            updated = cur.rowcount
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("activity.list_activities"))
+    finally:
+        conn.close()
+
+    if updated:
+        flash("You left the activity.", "success")
+    else:
+        flash("You are not currently a participant in this activity.", "error")
+
+    return redirect(url_for("activity.list_activities"))
