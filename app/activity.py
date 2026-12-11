@@ -100,9 +100,17 @@ def list_activities():
                 LEFT JOIN ActivityParticipant my_ap
                        ON my_ap.activity_id = a.activity_id
                       AND my_ap.user_id = %(viewer_id)s
-                WHERE a.status = 'active'
-                   OR a.organizer_id = %(viewer_id)s
-                ORDER BY (a.status = 'active') DESC, a.start_time ASC, a.activity_id DESC;
+                WHERE a.organizer_id = %(viewer_id)s
+                    OR my_ap.status = 'joined'
+                    OR (a.status = 'active'
+                       AND a.start_time >= CURRENT_TIMESTAMP
+                       AND EXISTS (
+                           SELECT 1 FROM Trip t
+                           WHERE t.user_id = %(viewer_id)s
+                             AND t.destination_id = a.destination_id
+                             AND a.start_time::date BETWEEN t.start_date AND t.end_date))
+                ORDER BY (a.status = 'active') DESC, a.start_time ASC, a.activity_id DESC
+                LIMIT 100;
                 """,
                 {"viewer_id": viewer_id},
             )
