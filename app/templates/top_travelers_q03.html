@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Top travelers — Travel Buddy{% endblock %}
+
+{% block extra_css %}
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
+{% endblock %}
+
+{% block content %}
+  <h1>Top rated travelers</h1>
+  <p>Travelers with at least 3 reviews, ordered by average rating.</p>
+  {% if travelers %}
+    <table>
+      <tr><th>#</th><th>Traveler</th><th>Average rating</th><th>Reviews</th></tr>
+      {% for t in travelers %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td><a href="{{ url_for('profile.profile', user_id=t.user_id) }}">{{ t.full_name }}</a></td>
+        <td>{{ t.avg_rating }}</td>
+        <td>{{ t.review_count }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  {% else %}
+    <p>No traveler has 3 or more reviews yet.</p>
+  {% endif %}
+{% endblock %}

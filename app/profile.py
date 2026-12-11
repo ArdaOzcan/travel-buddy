@@ -331,3 +331,31 @@ def add_review(user_id):
 
     flash("Your review has been saved.", "success")
     return redirect(url_for("profile.profile", user_id=user_id))
+
+
+@profile_bp.route("/top-travelers", methods=["GET"])
+def top_travelers_q03():
+    connection = get_db_connection()
+    try:
+        with connection.cursor() as cur:
+            # Q-03: top rated travelers with at least 3 reviews
+            cur.execute(
+                """
+                SELECT u.user_id,
+                       u.first_name || ' ' || u.last_name AS full_name,
+                       COUNT(*)                AS review_count,
+                       ROUND(AVG(r.rating), 2) AS avg_rating
+                FROM Review r
+                JOIN "User" u ON u.user_id = r.reviewed_user_id
+                WHERE u.account_status = 'active'
+                GROUP BY u.user_id, u.first_name, u.last_name
+                HAVING COUNT(*) >= 3
+                ORDER BY avg_rating DESC, review_count DESC
+                LIMIT 10;
+                """
+            )
+            travelers = cur.fetchall()
+    finally:
+        connection.close()
+
+    return render_template("top_travelers_q03.html", travelers=travelers)
