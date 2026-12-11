@@ -5,6 +5,7 @@ from flask import (
     Blueprint,
     abort,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -73,7 +74,7 @@ def trips(trip_id: int):
 
             organizer_name = f"{names['first_name']} {names['last_name']}"
             organizer_id = trip["user_id"]
-            is_own_trip = (viewer_id == organizer_id)
+            is_own_trip = viewer_id == organizer_id
 
             overlaps = []
             if not is_own_trip:
@@ -214,6 +215,22 @@ def match_trip(trip_id: int):
     return redirect(url_for("trips.trips", trip_id=trip_id))
 
 
+@trips_bp.route("/countries/<int:country_id>/cities", methods=["GET"])
+def country_cities(country_id):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT destination_id, name FROM Destination "
+                "WHERE country_id = %s ORDER BY name",
+                (country_id,),
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return jsonify([{"id": r["destination_id"], "name": r["name"]} for r in rows])
+
+
 @trips_bp.route("/", methods=["GET"])
 def index():
     user_id = session.get("user_id")
@@ -222,19 +239,18 @@ def index():
     try:
         with conn.cursor() as cur:
             recs = get_recommendations_data(
-                cur,
-                user_id,
-                popular_limit=4,
-                buddies_limit=4,
-                interest_dest_limit=4,
+                cur, user_id, popular_limit=4, buddies_limit=4, interest_dest_limit=4
             )
+            cur.execute(
+                "SELECT c.country_id, c.name FROM Country c "
+                "WHERE EXISTS (SELECT 1 FROM Destination d WHERE d.country_id = c.country_id) "
+                "ORDER BY c.name"
+            )
+            countries = cur.fetchall()
     finally:
         conn.close()
 
-    return render_template(
-        "index.html",
-        **recs,
-    )
+    return render_template("index.html", countries=countries, **recs)
 
 
 @trips_bp.route("/trips", methods=["POST"])
@@ -283,6 +299,7 @@ def create_trip():
         conn.close()
 
     return redirect(url_for("trips.index"))
+
 
 @trips_bp.route("/trips/<int:trip_id>/delete", methods=["POST"])
 def delete_trip(trip_id):

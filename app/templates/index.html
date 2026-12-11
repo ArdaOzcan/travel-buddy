@@ -27,12 +27,19 @@
     </p>
     <form class="grid" method="POST" action="{{ url_for('trips.create_trip') }}">
       <div class="field">
-        <label for="destination_id">Destination</label>
-        <select id="destination_id" name="destination_id" required>
-          <option value="" disabled selected>Choose a destination</option>
-          {% for d in destinations %}
-            <option value="{{ d.destination_id }}">{{ d.name }}, {{ d.country_name }}</option>
+        <label for="country">Country</label>
+        <select id="country" required>
+          <option value="" disabled selected>Choose a country</option>
+          {% for c in countries %}
+            <option value="{{ c.country_id }}">{{ c.name }}</option>
           {% endfor %}
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="destination_id">City</label>
+        <select id="destination_id" name="destination_id" required disabled>
+          <option value="" disabled selected>Choose a country first</option>
         </select>
       </div>
 
@@ -71,6 +78,34 @@
           if (endInput.value && endInput.value < startInput.value) {
             endInput.value = startInput.value;
           }
+        }
+      });
+
+      const countrySelect = document.getElementById("country");
+      const citySelect = document.getElementById("destination_id");
+      let requestId = 0;
+
+      countrySelect.addEventListener("change", async () => {
+        const myRequest = ++requestId;
+        citySelect.disabled = true;
+        citySelect.innerHTML = '<option value="" disabled selected>Loading…</option>';
+
+        try {
+          const res = await fetch(`{{ url_for('trips.index') }}countries/${countrySelect.value}/cities`);
+          if (!res.ok) throw new Error(res.status);
+          const cities = await res.json();
+          if (myRequest !== requestId) return; // ülke arada değiştiyse eski cevabı yoksay
+
+          citySelect.innerHTML = '<option value="" disabled selected>Choose a city</option>';
+          for (const c of cities) {
+            const opt = document.createElement("option");
+            opt.value = c.id;
+            opt.textContent = c.name;
+            citySelect.appendChild(opt);
+          }
+          citySelect.disabled = false;
+        } catch (e) {
+          citySelect.innerHTML = '<option value="" disabled selected>Could not load cities</option>';
         }
       });
     </script>
