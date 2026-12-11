@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}{{ destination.name }}, {{ destination.country_name }} — Travel Buddy{% endblock %}
+
+{% block extra_css %}
+  .header-box { border: 1px solid #ddd; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+  .header-box h1 { margin: 0 0 0.25rem; }
+  .subtitle { color: #4b5563; margin: 0 0 0.75rem; }
+  .stats-row { display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: 0.92rem; margin-top: 0.75rem; }
+  .tag-row { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.75rem; align-items: center; }
+  .tag { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 999px; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
+  .quick-form { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: end; margin: 0.75rem 0 1.5rem; padding: 0.9rem; border: 1px solid #ddd; border-radius: 8px; }
+  .quick-form .field { display: flex; flex-direction: column; gap: 0.2rem; }
+  .quick-form label { font-size: 0.82rem; font-weight: 600; color: #374151; }
+  input, select, button { padding: 0.45rem 0.6rem; font-size: 0.92rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+  th, td { border: 1px solid #ddd; padding: 0.55rem; text-align: left; vertical-align: top; }
+  .muted { color: #6b7280; font-size: 0.85rem; }
+  .badge-overlap { color: #166534; font-size: 0.85rem; font-weight: 600; }
+{% endblock %}
+
+{% block content %}
+  <div class="header-box">
+    <h1>{{ destination.name }}</h1>
+    <p class="subtitle">
+      {% if destination.region %}{{ destination.region }}, {% endif %}{{ destination.country_name }}
+    </p>
+
+    {% if destination.description %}
+      <p>{{ destination.description }}</p>
+    {% endif %}
+
+    <div class="stats-row">
+      <div><strong>{{ stats.upcoming_trips }}</strong> upcoming trip{{ "s" if stats.upcoming_trips != 1 }}</div>
+      <div><strong>{{ stats.travelers }}</strong> traveler{{ "s" if stats.travelers != 1 }}</div>
+      {% if stats.next_trip_starts %}
+        <div>Next trip starts: <strong>{{ stats.next_trip_starts }}</strong></div>
+      {% endif %}
+    </div>
+
+    {% if top_interests %}
+      <div class="tag-row">
+        <span class="muted">Popular interests here:</span>
+        {% for item in top_interests %}
+          <span class="tag">{{ item.name }} ({{ item.traveler_count }})</span>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  {% if session.get("user_id") %}
+    <h2>Plan a Trip to {{ destination.name }}</h2>
+    <form class="quick-form" method="POST" action="{{ url_for('trips.create_trip') }}">
+      <input type="hidden" name="destination_id" value="{{ destination.destination_id }}">
+      <div class="field">
+        <label for="dest_start">Start date</label>
+        <input id="dest_start" type="date" name="start_date" min="{{ today }}" required>
+      </div>
+      <div class="field">
+        <label for="dest_end">End date</label>
+        <input id="dest_end" type="date" name="end_date" min="{{ today }}" required>
+      </div>
+      <div class="field">
+        <label for="dest_style">Travel style</label>
+        <select id="dest_style" name="travel_style">
+          <option value="budget">Budget</option>
+          <option value="backpacking">Backpacking</option>
+          <option value="comfort">Comfort</option>
+          <option value="luxury">Luxury</option>
+          <option value="adventure">Adventure</option>
+        </select>
+      </div>
+      <button type="submit">Add Trip</button>
+    </form>
+
+    <script>
+      const s = document.getElementById("dest_start");
+      const e = document.getElementById("dest_end");
+      s.addEventListener("change", () => {
+        if (s.value) {
+          e.min = s.value;
+          if (e.value && e.value < s.value) e.value = s.value;
+        }
+      });
+    </script>
+  {% endif %}
+
+  <h2>Upcoming Trips to {{ destination.name }} ({{ upcoming_trips|length }})</h2>
+  {% if upcoming_trips %}
+    <table>
+      <thead>
+        <tr>
+          <th>Traveler</th>
+          <th>Dates</th>
+          <th>Style</th>
+          <th>Compatibility</th>
+          <th>Rating</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in upcoming_trips %}
+        <tr>
+          <td>
+            <a href="{{ url_for('profile.profile', user_id=t.user_id) }}">{{ t.traveler_name }}</a>
+            {% if session.get("user_id") == t.user_id %}
+              <span class="muted">(You)</span>
+            {% endif %}
+          </td>
+          <td>{{ t.start_date }} → {{ t.end_date }}</td>
+          <td>{{ t.travel_style|capitalize }}</td>
+          <td>
+            {% if session.get("user_id") == t.user_id %}
+              <span class="muted">Your trip</span>
+            {% else %}
+              {% if t.overlap_days > 0 %}
+                <div class="badge-overlap">✓ {{ t.overlap_days }}d overlap</div>
+              {% endif %}
+              {% if session.get("user_id") %}
+                <div class="muted">
+                  {{ t.shared_interests }} shared interest{{ "s" if t.shared_interests != 1 }}
+                  {% if t.shared_interest_names %}({{ t.shared_interest_names }}){% endif %}
+                </div>
+              {% else %}
+                <span class="muted">Log in to compare</span>
+              {% endif %}
+            {% endif %}
+          </td>
+          <td>
+            {% if t.review_count > 0 %}
+              {{ t.avg_rating }} / 5 <span class="muted">({{ t.review_count }})</span>
+            {% else %}
+              <span class="muted">No reviews</span>
+            {% endif %}
+          </td>
+          <td>
+            <a href="{{ url_for('trips.trips', trip_id=t.trip_id) }}">
+              {{ "View & Match" if t.overlap_days > 0 and session.get("user_id") != t.user_id else "Details" }}
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No upcoming trips to {{ destination.name }} yet.</p>
+  {% endif %}
+{% endblock %}

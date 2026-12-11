@@ -138,7 +138,7 @@
     <div class="rec-grid">
       {% for d in interest_destinations %}
         <div class="rec-card">
-          <h3><a href="{{ url_for('trips.index', city=d.city) }}">{{ d.city }}, {{ d.country }}</a></h3>
+          <h3><a href="{{ url_for('destination.destination_detail', destination_id=d.destination_id) }}">{{ d.city }}, {{ d.country }}</a></h3>
           <p>{{ d.similar_travelers }} similar traveler{{ "s" if d.similar_travelers != 1 }}</p>
           <p>Next trip: {{ d.next_trip_starts }}</p>
         </div>
@@ -151,7 +151,7 @@
     <div class="rec-grid">
       {% for p in popular %}
         <div class="rec-card">
-          <h3><a href="{{ url_for('trips.index', city=p.city) }}">{{ p.city }}, {{ p.country }}</a></h3>
+          <h3><a href="{{ url_for('destination.destination_detail', destination_id=p.destination_id) }}">{{ p.city }}, {{ p.country }}</a></h3>
           <p>{{ p.upcoming_trips }} upcoming trip{{ "s" if p.upcoming_trips != 1 }} · {{ p.travelers }} travelers</p>
           <p>Next: {{ p.next_trip_starts }}{% if p.top_interest %} · Top interest: {{ p.top_interest }}{% endif %}</p>
         </div>

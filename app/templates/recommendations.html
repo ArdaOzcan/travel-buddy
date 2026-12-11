@@ -100,7 +100,7 @@
       {% for p in popular %}
       <tr>
         <td>{{ loop.index }}</td>
-        <td><a href="{{ url_for('trips.index', city=p.city) }}">{{ p.city }}</a>, {{ p.country }}</td>
+        <td><a href="{{ url_for('destination.destination_detail', destination_id=p.destination_id) }}">{{ p.city }}</a>, {{ p.country }}</td>
         <td>{{ p.upcoming_trips }}</td>
         <td>{{ p.travelers }}</td>
         <td>{{ p.top_interest or "—" }}</td>
