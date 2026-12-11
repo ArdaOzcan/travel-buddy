@@ -8,6 +8,8 @@
   .bubble .meta { font-size: 0.75rem; color: #6b7280; margin-bottom: 0.2rem; }
   .bubble .text { white-space: pre-wrap; word-wrap: break-word; }
   .muted { color: #6b7280; font-size: 0.9rem; }
+  form.unsend { text-align: right; margin-top: 0.2rem; }
+  form.unsend button { border: none; background: none; color: #6b7280; font-size: 0.75rem; cursor: pointer; padding: 0; text-decoration: underline; }
   form.send { display: flex; gap: 0.5rem; margin-top: 1rem; }
   form.send textarea { flex: 1; padding: 0.5rem; font: inherit; min-height: 3rem; }
   form.send button { padding: 0.5rem 1rem; }
@@ -29,6 +31,13 @@
           {{ m.sent_at.strftime("%Y-%m-%d %H:%M") }}
         </div>
         <div class="text">{{ m.content }}</div>
+        {% if m.sender_id == session['user_id'] %}
+          <form class="unsend" method="POST"
+                action="{{ url_for('messages.unsend_message', match_id=match.match_id, message_id=m.message_id) }}"
+                onsubmit="return confirm('Unsend this message? It will be removed for both of you.');">
+            <button type="submit">Unsend</button>
+          </form>
+        {% endif %}
       </div>
     {% else %}
       <p class="muted">No messages yet. Say hello!</p>

@@ -253,3 +253,40 @@ def send_message(match_id):
         flash("You can only send messages in your own accepted matches.", "error")
         return redirect(url_for("messages.inbox"))
     return redirect(url_for("messages.conversation", match_id=match_id) + "#bottom")
+
+
+@messages_bp.route("/matches/<int:match_id>/messages/<int:message_id>/unsend", methods=["POST"])
+def unsend_message(match_id, message_id):
+    redirect_response = _require_login()
+    if redirect_response:
+        return redirect_response
+    user_id = session["user_id"]
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            # Only the sender can take a message back. The extra conditions make sure the
+            # message belongs to this chat, so no other row can be deleted by changing the URL.
+            cur.execute(
+                """
+                DELETE FROM Message
+                WHERE message_id = %s
+                  AND match_id = %s
+                  AND sender_id = %s;
+                """,
+                (message_id, match_id, user_id),
+            )
+            deleted = cur.rowcount
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("messages.conversation", match_id=match_id))
+    finally:
+        conn.close()
+
+    if deleted:
+        flash("Message unsent.", "success")
+    else:
+        flash("You can only unsend your own messages.", "error")
+    return redirect(url_for("messages.conversation", match_id=match_id) + "#bottom")
