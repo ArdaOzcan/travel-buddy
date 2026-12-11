@@ -1,6 +1,7 @@
 from flask import Flask, session
 import os
 
+from .activity import activity_bp
 from .auth import auth_bp
 from .notifications import notifications_bp
 from .mytrips import mytrips_bp
@@ -19,3 +20,4 @@ app.register_blueprint(recommendations_bp)
 app.register_blueprint(notifications_bp)
 app.register_blueprint(destination_bp)
 app.register_blueprint(mytrips_bp)
+app.register_blueprint(activity_bp)
