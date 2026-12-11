@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import bisect
 import csv
 import logging
 import os
 import random
+import unicodedata
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from itertools import accumulate
 from pathlib import Path
 
 import psycopg
@@ -208,15 +211,170 @@ def populate_users(count: int = 10_000, seed: int = 1923) -> int:
     return count
 
 
+# (city, country) -> millions of international arrivals.
+CITY_ARRIVAL_WEIGHTS_M: dict[tuple[str, str], float] = {
+    # Top international arrivals (2025 estimates, millions)
+    ("bangkok", "thailand"): 30.3,
+    ("hong kong", "hong kong"): 23.2,
+    ("london", "united kingdom"): 22.7,
+    ("macao", "macao"): 20.4,
+    ("macau", "macao"): 20.4,
+    ("istanbul", "turkiye"): 19.7,
+    ("dubai", "united arab emirates"): 19.5,
+    ("mecca", "saudi arabia"): 18.7,
+    ("makkah", "saudi arabia"): 18.7,
+    ("antalya", "turkiye"): 18.6,
+    ("paris", "france"): 18.3,
+    ("kuala lumpur", "malaysia"): 17.3,
+    # Additional high-volume global cities
+    ("singapore", "singapore"): 18.5,
+    ("delhi", "india"): 12.6,
+    ("new delhi", "india"): 12.6,
+    ("shenzhen", "china"): 12.2,
+    ("new york", "united states"): 11.7,
+    ("new york city", "united states"): 11.7,
+    ("cancun", "mexico"): 10.8,
+    ("mumbai", "india"): 10.6,
+    ("phuket", "thailand"): 10.6,
+    ("rome", "italy"): 10.1,
+    ("tokyo", "japan"): 10.0,
+    ("pattaya", "thailand"): 9.6,
+    ("taipei", "taiwan"): 9.6,
+    ("guangzhou", "china"): 9.0,
+    ("prague", "czechia"): 8.9,
+    ("medina", "saudi arabia"): 8.5,
+    ("seoul", "south korea"): 8.4,
+    ("amsterdam", "netherlands"): 8.4,
+    ("agra", "india"): 8.1,
+    ("miami", "united states"): 8.1,
+    ("osaka", "japan"): 7.9,
+    ("los angeles", "united states"): 7.5,
+    ("shanghai", "china"): 7.5,
+    ("ho chi minh city", "vietnam"): 7.2,
+    ("denpasar", "indonesia"): 7.2,
+    ("bali", "indonesia"): 7.2,
+    ("barcelona", "spain"): 6.7,
+    ("las vegas", "united states"): 6.6,
+    ("milan", "italy"): 6.5,
+    ("chennai", "india"): 6.4,
+    ("vienna", "austria"): 6.4,
+    ("johor bahru", "malaysia"): 6.4,
+    ("jaipur", "india"): 6.4,
+    # Further popular cities & travel hubs
+    ("madrid", "spain"): 6.2,
+    ("lisbon", "portugal"): 5.8,
+    ("athens", "greece"): 5.6,
+    ("dublin", "ireland"): 5.5,
+    ("san francisco", "united states"): 5.2,
+    ("orlando", "united states"): 5.1,
+    ("toronto", "canada"): 4.9,
+    ("vancouver", "canada"): 4.7,
+    ("sydney", "australia"): 4.5,
+    ("melbourne", "australia"): 4.2,
+    ("chiang mai", "thailand"): 4.1,
+    ("kyoto", "japan"): 4.0,
+    ("florence", "italy"): 3.9,
+    ("venice", "italy"): 3.8,
+    ("budapest", "hungary"): 3.7,
+    ("berlin", "germany"): 3.6,
+    ("munich", "germany"): 3.5,
+    ("zurich", "switzerland"): 3.4,
+    ("copenhagen", "denmark"): 3.3,
+    ("stockholm", "sweden"): 3.1,
+    ("marrakech", "morocco"): 3.0,
+    ("cairo", "egypt"): 2.9,
+    ("doha", "qatar"): 2.8,
+    ("abu dhabi", "united arab emirates"): 2.7,
+    ("honolulu", "united states"): 2.6,
+    ("seattle", "united states"): 2.5,
+    ("boston", "united states"): 2.4,
+    ("chicago", "united states"): 2.3,
+    ("mexico city", "mexico"): 2.2,
+    ("rio de janeiro", "brazil"): 2.1,
+    ("buenos aires", "argentina"): 2.0,
+    ("lima", "peru"): 1.9,
+    ("cape town", "south africa"): 1.8,
+    ("reykjavik", "iceland"): 1.7,
+    ("edinburgh", "united kingdom"): 1.6,
+    ("porto", "portugal"): 1.5,
+    ("seville", "spain"): 1.4,
+    ("krakow", "poland"): 1.3,
+}
+
+COUNTRY_ALIASES: dict[str, str] = {
+    "turkey": "turkiye",
+    "usa": "united states",
+    "us": "united states",
+    "united states of america": "united states",
+    "uk": "united kingdom",
+    "great britain": "united kingdom",
+    "uae": "united arab emirates",
+    "macau": "macao",
+    "macao sar": "macao",
+    "hong kong sar": "hong kong",
+    "czech republic": "czechia",
+    "korea, south": "south korea",
+    "republic of korea": "south korea",
+    "holland": "netherlands",
+    "viet nam": "vietnam",
+}
+
+DEFAULT_DESTINATION_WEIGHT = 1
+
+
+def _normalize_country(country: str | None) -> str:
+    c = _normalize_name(country or "")
+    return COUNTRY_ALIASES.get(c, c)
+
+
+def _normalize_name(name: str) -> str:
+    """Lowercase, trim, and strip diacritics so 'Cancún' matches 'cancun'."""
+    decomposed = unicodedata.normalize("NFKD", name.strip().lower())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _weighted_choice(
+    rng: random.Random,
+    items: list[int],
+    cum_weights: list[float],
+    total: float,
+) -> int:
+    r = rng.random() * total
+    idx = bisect.bisect_right(cum_weights, r)
+    return items[min(idx, len(items) - 1)]
+
+
+TRIP_COUNT_WEIGHTS = (
+    15,
+    20,
+    18,
+    14,
+    11,
+    8,
+    6,
+    4,
+    2,
+    1.5,
+    0.5,
+)
+
+
 def gen_trips(
     user_ids: list[int],
-    destination_ids: list[int],
+    weighted_destinations: list[tuple[int, float]],
     reference_date: date | None = None,
+    rng: random.Random | None = None,
 ) -> Iterator[tuple]:
+    rng = rng or random.Random()
+
+    dest_ids = [d_id for d_id, _ in weighted_destinations]
+    dest_weights = [w for _, w in weighted_destinations]
+    cum_weights = list(accumulate(dest_weights))
+    total_weight = cum_weights[-1]
+
     styles = ("budget", "backpacking", "comfort", "adventure", "luxury")
     style_weights = (35, 25, 25, 10, 5)
 
-    # Rough per-style budget bands; index matches `styles`.
     budget_bands = {
         "budget": (200, 800),
         "backpacking": (150, 600),
@@ -227,22 +385,23 @@ def gen_trips(
 
     today = reference_date or date.today()
 
+    trip_counts = range(len(TRIP_COUNT_WEIGHTS))
     for user_id in user_ids:
-        n_trips = random.choices([0, 1, 2, 3, 4], weights=[35, 40, 15, 7, 3])[0]
+        n_trips = rng.choices(trip_counts, weights=TRIP_COUNT_WEIGHTS, k=1)[0]
         for _ in range(n_trips):
-            destination_id = random.choice(destination_ids)
-            start_date = today + timedelta(days=random.randint(-730, 730))
-            end_date = start_date + timedelta(days=random.randint(0, 30))
+            destination_id = _weighted_choice(rng, dest_ids, cum_weights, total_weight)
+            start_date = today + timedelta(days=rng.randint(-730, 730))
+            end_date = start_date + timedelta(days=rng.randint(0, 30))
 
-            style = random.choices(styles, weights=style_weights)[0]
+            style = rng.choices(styles, weights=style_weights, k=1)[0]
 
-            if random.random() < 0.30:
+            if rng.random() < 0.30:
                 budget = None
             else:
                 low, high = budget_bands[style]
-                budget = round(random.uniform(low, high), 2)
+                budget = round(rng.uniform(low, high), 2)
 
-            visibility = random.choices(("public", "private"), weights=(75, 25))[0]
+            visibility = rng.choices(("public", "private"), weights=(75, 25), k=1)[0]
 
             yield (
                 user_id,
@@ -258,8 +417,9 @@ def gen_trips(
 def populate_trips(
     seed: int = 1923,
     reference_date: date | None = None,
+    popularity_exponent: float = 1.0,
 ) -> int:
-    random.seed(seed)
+    rng = random.Random(seed)
 
     sql = (
         "COPY Trip "
@@ -272,26 +432,49 @@ def populate_trips(
         with get_db_connection() as conn, conn.cursor() as cur:
             cur.execute('SELECT user_id FROM "User" ORDER BY user_id')
             user_ids = [r["user_id"] for r in cur]
+
             cur.execute(
-                "SELECT destination_id FROM Destination ORDER BY destination_id"
+                "SELECT d.destination_id, d.name AS name, c.name AS country "
+                "FROM Destination d "
+                "JOIN Country c ON c.country_id = d.country_id "
+                "ORDER BY d.destination_id"
             )
-            destination_ids = [r["destination_id"] for r in cur]
+            dest_rows = cur.fetchall()
 
             if not user_ids:
                 raise RuntimeError("User table is empty — run populate_users() first.")
-            if not destination_ids:
+            if not dest_rows:
                 raise RuntimeError(
                     "Destination table is empty — run populate_destinations() first."
                 )
 
+            weighted_destinations: list[tuple[int, float]] = []
+            matched = 0
+            for r in dest_rows:
+                key = (_normalize_name(r["name"]), _normalize_country(r["country"]))
+                base_weight = CITY_ARRIVAL_WEIGHTS_M.get(key)
+                if base_weight is not None:
+                    matched += 1
+                else:
+                    base_weight = DEFAULT_DESTINATION_WEIGHT
+                weighted_destinations.append(
+                    (r["destination_id"], base_weight**popularity_exponent)
+                )
+
             logger.info(
-                "Loaded %d users and %d destinations for trip generation",
+                "Loaded %d users and %d destinations (%d matched real-world arrival weights) for trip generation",
                 len(user_ids),
-                len(destination_ids),
+                len(weighted_destinations),
+                matched,
             )
 
             with cur.copy(sql) as copy:
-                for row in gen_trips(user_ids, destination_ids, reference_date):
+                for row in gen_trips(
+                    user_ids,
+                    weighted_destinations,
+                    reference_date=reference_date,
+                    rng=rng,
+                ):
                     copy.write_row(row)
                     count += 1
     except psycopg.Error:
@@ -1105,7 +1288,7 @@ if __name__ == "__main__":
     print(
         f"User: {populate_users(count=int(os.getenv('NUM_USERS', '10000')), seed=seed)}"
     )
-    print(f"Trip: {populate_trips(seed=seed)}")
+    print(f"Trip: {populate_trips(seed=seed, popularity_exponent=1.5)}")
     print(f"UserInterest: {populate_user_interests(seed=seed)}")
     print(f"Match: {populate_matches(seed=seed)}")
     print(f"Activity: {populate_activities(seed=seed)}")
