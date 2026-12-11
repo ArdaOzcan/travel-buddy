@@ -25,6 +25,7 @@
 
     <div class="links">
       {% if session.get("user_id") %}
+        <a href="{{ url_for('mytrips.my_trips') }}">My Trips</a>
         <a href="{{ url_for('notifications.index') }}">
           Notifications{% if pending_count %} ({{ pending_count }}){% endif %}
         </a>
