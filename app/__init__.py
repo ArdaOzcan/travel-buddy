@@ -3,6 +3,7 @@ import os
 
 from .auth import auth_bp
 from .notifications import notifications_bp
+from .mytrips import mytrips_bp
 from .profile import profile_bp
 from .recommendations import recommendations_bp
 from .trips import trips_bp
@@ -17,4 +18,4 @@ app.register_blueprint(profile_bp)
 app.register_blueprint(recommendations_bp)
 app.register_blueprint(notifications_bp)
 app.register_blueprint(destination_bp)
-
+app.register_blueprint(mytrips_bp)
