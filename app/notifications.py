@@ -1,6 +1,8 @@
 import psycopg
 from flask import Blueprint, abort, flash, redirect, render_template, session, url_for
 
+from app.auth import login_required
+
 from .db import get_db_connection
 
 notifications_bp = Blueprint("notifications", __name__)
@@ -38,11 +40,9 @@ def inject_pending_count():
 
 
 @notifications_bp.route("/notifications", methods=["GET"])
+@login_required
 def index():
     user_id = session.get("user_id")
-    if user_id is None:
-        flash("Please log in to see your notifications.", "error")
-        return redirect(url_for("auth.login"))
 
     conn = get_db_connection()
     try:
@@ -78,11 +78,9 @@ def index():
 
 
 @notifications_bp.route("/notifications/<int:match_id>/<action>", methods=["POST"])
+@login_required
 def respond(match_id, action):
     user_id = session.get("user_id")
-    if user_id is None:
-        flash("Please log in first.", "error")
-        return redirect(url_for("auth.login"))
 
     new_status = RESPONSES.get(action)
     if new_status is None:

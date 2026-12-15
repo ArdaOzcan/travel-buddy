@@ -3,21 +3,24 @@
 # match can read or write its messages.
 
 import psycopg
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+
+from app.auth import login_required
 
 from .db import get_db_connection
 
 messages_bp = Blueprint("messages", __name__)
 
 MAX_MESSAGE_LENGTH = 2000
-
-
-def _require_login():
-    if session.get("user_id") is None:
-        flash("Please log in to see your messages.", "error")
-        return redirect(url_for("auth.login"))
-    return None
-
 
 @messages_bp.app_context_processor
 def inject_unread_count():
@@ -53,10 +56,8 @@ def inject_unread_count():
 
 
 @messages_bp.route("/messages", methods=["GET"])
+@login_required
 def inbox():
-    redirect_response = _require_login()
-    if redirect_response:
-        return redirect_response
     user_id = session["user_id"]
 
     conn = get_db_connection()
@@ -142,10 +143,8 @@ def _load_match_for_user(cur, match_id, user_id):
 
 
 @messages_bp.route("/matches/<int:match_id>/messages", methods=["GET"])
+@login_required
 def conversation(match_id):
-    redirect_response = _require_login()
-    if redirect_response:
-        return redirect_response
     user_id = session["user_id"]
 
     conn = get_db_connection()
@@ -207,10 +206,8 @@ def conversation(match_id):
 
 
 @messages_bp.route("/matches/<int:match_id>/messages", methods=["POST"])
+@login_required
 def send_message(match_id):
-    redirect_response = _require_login()
-    if redirect_response:
-        return redirect_response
     user_id = session["user_id"]
 
     content = request.form.get("content", "").strip()
@@ -256,10 +253,8 @@ def send_message(match_id):
 
 
 @messages_bp.route("/matches/<int:match_id>/messages/<int:message_id>/unsend", methods=["POST"])
+@login_required
 def unsend_message(match_id, message_id):
-    redirect_response = _require_login()
-    if redirect_response:
-        return redirect_response
     user_id = session["user_id"]
 
     conn = get_db_connection()

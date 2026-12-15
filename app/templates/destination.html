@@ -106,7 +106,7 @@
               <span class="muted">(You)</span>
             {% endif %}
           </td>
-          <td>{{ t.start_date }} → {{ t.end_date }}</td>
+          <td>{{ t.start_date }} to {{ t.end_date }}</td>
           <td>{{ t.travel_style|capitalize }}</td>
           <td>
             {% if session.get("user_id") == t.user_id %}
@@ -133,7 +133,7 @@
             {% endif %}
           </td>
           <td>
-            <a href="{{ url_for('trips.trips', trip_id=t.trip_id) }}">
+            <a href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">
               {{ "View & Match" if t.overlap_days > 0 and session.get("user_id") != t.user_id else "Details" }}
             </a>
           </td>

@@ -1,27 +1,15 @@
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from functools import wraps
 
 import psycopg
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
+from .auth import login_required
 from .db import get_db_connection
 
 activity_bp = Blueprint("activity", __name__)
 
 ALLOWED_ACTIVITY_STATUSES = {"active", "cancelled", "completed"}
-
-
-def login_required(view_func):
-    """Ensure the user is logged in via the app's session-based auth."""
-    @wraps(view_func)
-    def wrapped(*args, **kwargs):
-        if session.get("user_id") is None:
-            flash("Please log in to continue.", "error")
-            return redirect(url_for("auth.login"))
-        return view_func(*args, **kwargs)
-
-    return wrapped
 
 
 def _parse_datetime(value: str):
@@ -164,7 +152,10 @@ def create_activity():
     max_part_raw = request.form.get("max_participants", "").strip()
 
     if not all([destination_id_raw, title, start_raw, max_part_raw]):
-        flash("Destination, title, start time, and max participants are required.", "error")
+        flash(
+            "Destination, title, start time, and max participants are required.",
+            "error",
+        )
         return redirect(url_for("activity.list_activities"))
 
     if len(title) > 100:
@@ -518,7 +509,10 @@ def join_activity(activity_id: int):
             joined_count = cur.fetchone()["joined_count"]
             if joined_count >= activity["max_participants"]:
                 conn.rollback()
-                flash("This activity has reached its maximum participant capacity.", "error")
+                flash(
+                    "This activity has reached its maximum participant capacity.",
+                    "error",
+                )
                 return redirect(url_for("activity.list_activities"))
 
             cur.execute(

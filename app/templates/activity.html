@@ -33,7 +33,7 @@
   <div class="page-header">
     <h1>Shared Activities ({{ activities|length }})</h1>
     {% if viewer_id %}
-      <a href="{{ url_for('mytrips.my_trips') }}">My Trips &amp; Matches →</a>
+      <a href="{{ url_for('trips.my_trips') }}">My Trips &amp; Matches to</a>
     {% endif %}
   </div>
 
@@ -47,7 +47,7 @@
             <option value="" disabled selected>Choose one of your trip destinations</option>
             {% for tr in user_trips %}
               <option value="{{ tr.destination_id }}">
-                {{ tr.city }}, {{ tr.country_name }} ({{ tr.start_date }} → {{ tr.end_date }})
+                {{ tr.city }}, {{ tr.country_name }} ({{ tr.start_date }} to {{ tr.end_date }})
               </option>
             {% endfor %}
           </select>

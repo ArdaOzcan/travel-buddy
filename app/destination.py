@@ -1,21 +1,13 @@
 from datetime import date
 
-import psycopg
 from flask import (
     Blueprint,
     abort,
-    flash,
-    jsonify,
-    redirect,
     render_template,
-    request,
     session,
-    url_for,
 )
-from psycopg.rows import dict_row
 
 from .db import get_db_connection
-from .recommendations import get_recommendations_data
 
 destination_bp = Blueprint("destination", __name__)
 

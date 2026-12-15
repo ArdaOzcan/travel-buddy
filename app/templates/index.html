@@ -118,7 +118,7 @@
 
   <div class="section-head">
     <h2>Recommended for You</h2>
-    <a href="{{ url_for('recommendations.recommendations') }}">See all recommendations →</a>
+    <a href="{{ url_for('recommendations.recommendations') }}">See all recommendations to</a>
   </div>
 
   {% if session.get("user_id") and buddies %}
@@ -128,7 +128,7 @@
         <div class="rec-card">
           <h3><a href="{{ url_for('profile.profile', user_id=b.their_user_id) }}">{{ b.traveler_name }}</a></h3>
           <p><strong>{{ b.city }}, {{ b.country }}</strong> · {{ b.overlap_days }}d overlap</p>
-          <p>{{ b.start_date }} → {{ b.end_date }}</p>
+          <p>{{ b.start_date }} to {{ b.end_date }}</p>
           <p>Shared interests: {{ b.shared_interests }}{% if b.shared_interest_names %} ({{ b.shared_interest_names }}){% endif %}</p>
         </div>
       {% endfor %}

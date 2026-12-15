@@ -998,7 +998,7 @@ def gen_messages(
         if delta_seconds <= 0:
             continue
 
-        # Sorted offsets → messages arrive in natural order over time.
+        # Sorted offsets to messages arrive in natural order over time.
         offsets = sorted(random.randint(0, delta_seconds) for _ in range(n))
 
         for offset in offsets:
@@ -1127,7 +1127,7 @@ def populate_reviews(seed: int = 1923, reference_time: datetime | None = None) -
 
 
 def get_messages_by_pair(cur) -> dict[tuple[int, int], list[tuple[int, int]]]:
-    """(user_a, user_b) sorted → [(message_id, sender_id), ...]."""
+    """(user_a, user_b) sorted to [(message_id, sender_id), ...]."""
     cur.execute(
         "SELECT msg.message_id, msg.sender_id, "
         "       t1.user_id AS user_a, t2.user_id AS user_b "

@@ -1,5 +1,4 @@
 from datetime import date
-from urllib.parse import urlsplit
 
 import psycopg
 from flask import (
@@ -15,17 +14,40 @@ from flask import (
 )
 from psycopg.rows import dict_row
 
+from .auth import login_required
 from .db import get_db_connection
 from .recommendations import get_recommendations_data
 
 trips_bp = Blueprint("trips", __name__)
 
 
-def format_date(d):
+@trips_bp.route("/", methods=["GET"])
+def index():
+    user_id = session.get("user_id")
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            recs = get_recommendations_data(
+                cur, user_id, popular_limit=4, buddies_limit=4, interest_dest_limit=4
+            )
+            cur.execute(
+                "SELECT c.country_id, c.name FROM Country c "
+                "WHERE EXISTS (SELECT 1 FROM Destination d WHERE d.country_id = c.country_id) "
+                "ORDER BY c.name"
+            )
+            countries = cur.fetchall()
+    finally:
+        conn.close()
+
+    return render_template("index.html", countries=countries, **recs)
+
+
+def _format_date(d):
     return d.strftime("%d.%m.%Y") if d else ""
 
 
-def match_state(r):
+def _get_match_state(r):
     """Collapse both directions of a pair into one state for the UI."""
     sent, incoming = r["sent_status"], r["incoming_status"]
     if "accepted" in (sent, incoming):
@@ -40,45 +62,30 @@ def match_state(r):
 
 
 @trips_bp.route("/trips/<int:trip_id>", methods=["GET"])
-def trips(trip_id: int):
-    if "user_id" not in session:
-        return redirect(url_for("auth.login"))
-
-    viewer_id = session["user_id"]
+@login_required
+def get_trip(trip_id: int):
+    user_id = session["user_id"]
 
     conn = get_db_connection()
     try:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
-                "SELECT * FROM Trip WHERE visibility = 'public' AND trip_id = %s;",
-                (trip_id,),
+                """
+                SELECT  trip_id, d.destination_id, d.name AS destination_name, start_date, end_date, t.travel_style,
+                        u.user_id AS organizer_id, CONCAT(u.first_name, ' ', u.last_name) AS organizer_name,
+                        (t.user_id = %(user_id)s) AS is_own_trip
+                FROM Trip t, Destination d, "User" u
+                WHERE   t.trip_id = %(trip_id)s AND t.visibility = 'public' AND t.user_id = u.user_id
+                        AND d.destination_id = t.destination_id;  
+                """,
+                {"trip_id": trip_id, "user_id": user_id},
             )
-            trip = cur.fetchone()
-            if trip is None:
+            trip_data = cur.fetchone()
+            if trip_data is None:
                 abort(404)
-
-            cur.execute(
-                "SELECT * FROM Destination WHERE destination_id = %s;",
-                (trip["destination_id"],),
-            )
-            destination = cur.fetchone()
-            if destination is None:
-                abort(404)
-
-            cur.execute(
-                'SELECT first_name, last_name FROM "User" WHERE user_id = %s;',
-                (trip["user_id"],),
-            )
-            names = cur.fetchone()
-            if names is None:
-                abort(404)
-
-            organizer_name = f"{names['first_name']} {names['last_name']}"
-            organizer_id = trip["user_id"]
-            is_own_trip = viewer_id == organizer_id
 
             overlaps = []
-            if not is_own_trip:
+            if not trip_data["is_own_trip"]:
                 cur.execute(
                     """
                     SELECT t.trip_id,
@@ -104,23 +111,23 @@ def trips(trip_id: int):
                     ORDER BY overlap_start;
                     """,
                     {
-                        "start": trip["start_date"],
-                        "end": trip["end_date"],
+                        "start": trip_data["start_date"],
+                        "end": trip_data["end_date"],
                         "target": trip_id,
-                        "viewer": viewer_id,
-                        "dest": trip["destination_id"],
+                        "viewer": user_id,
+                        "dest": trip_data["destination_id"],
                     },
                 )
                 for r in cur.fetchall():
                     overlaps.append(
                         {
                             "trip_id": r["trip_id"],
-                            "start_date": format_date(r["start_date"]),
-                            "end_date": format_date(r["end_date"]),
-                            "overlap_start": format_date(r["overlap_start"]),
-                            "overlap_end": format_date(r["overlap_end"]),
+                            "start_date": _format_date(r["start_date"]),
+                            "end_date": _format_date(r["end_date"]),
+                            "overlap_start": _format_date(r["overlap_start"]),
+                            "overlap_end": _format_date(r["overlap_end"]),
                             "overlap_days": r["overlap_days"],
-                            "state": match_state(r),
+                            "state": _get_match_state(r),
                         }
                     )
     except psycopg.Error:
@@ -128,31 +135,19 @@ def trips(trip_id: int):
     finally:
         conn.close()
 
-    destination_name = (
-        f"{destination['name']}, {destination['region']}"
-        if destination["region"] is not None
-        else destination["name"]
-    )
+    trip_data["start_date"] = _format_date(trip_data["start_date"])
+    trip_data["end_date"] = _format_date(trip_data["end_date"])
 
     return render_template(
         "trip.html",
-        trip_id=trip_id,
-        destination_name=destination_name,
-        start_date=format_date(trip["start_date"]),
-        end_date=format_date(trip["end_date"]),
-        travel_style=(trip.get("travel_style") or "").capitalize(),
-        organizer_id=organizer_id,
-        organizer_name=organizer_name,
-        is_own_trip=is_own_trip,
+        **trip_data,
         overlaps=overlaps,
     )
 
 
 @trips_bp.route("/trips/<int:trip_id>/match", methods=["POST"])
+@login_required
 def match_trip(trip_id: int):
-    if "user_id" not in session:
-        return redirect(url_for("auth.login"))
-
     viewer_id = session["user_id"]
     my_trip_id = request.form.get("my_trip_id", type=int)
     if my_trip_id is None:
@@ -213,7 +208,7 @@ def match_trip(trip_id: int):
         conn.close()
 
     flash("It's a match!" if accepted else "Match request sent!")
-    return redirect(url_for("trips.trips", trip_id=trip_id))
+    return redirect(url_for("trips.get_trip", trip_id=trip_id))
 
 
 @trips_bp.route("/countries/<int:country_id>/cities", methods=["GET"])
@@ -232,34 +227,10 @@ def country_cities(country_id):
     return jsonify([{"id": r["destination_id"], "name": r["name"]} for r in rows])
 
 
-@trips_bp.route("/", methods=["GET"])
-def index():
-    user_id = session.get("user_id")
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            recs = get_recommendations_data(
-                cur, user_id, popular_limit=4, buddies_limit=4, interest_dest_limit=4
-            )
-            cur.execute(
-                "SELECT c.country_id, c.name FROM Country c "
-                "WHERE EXISTS (SELECT 1 FROM Destination d WHERE d.country_id = c.country_id) "
-                "ORDER BY c.name"
-            )
-            countries = cur.fetchall()
-    finally:
-        conn.close()
-
-    return render_template("index.html", countries=countries, **recs)
-
-
 @trips_bp.route("/trips", methods=["POST"])
+@login_required
 def create_trip():
     user_id = session.get("user_id")
-    if user_id is None:
-        flash("Please log in to create a trip.", "error")
-        return redirect(url_for("auth.login"))
 
     destination_id = request.form.get("destination_id", "").strip()
     start_str = request.form.get("start_date", "").strip()
@@ -296,31 +267,17 @@ def create_trip():
     except psycopg.Error as exc:
         conn.rollback()
         flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("trips.index"))
     finally:
         conn.close()
 
-    return redirect(url_for("trips.index"))
+    return redirect(url_for("trips.my_trips"))
 
-def _safe_redirect_target(fallback_endpoint: str = "trips.index") -> str:
-    ref = request.referrer
-    if not ref:
-        return url_for(fallback_endpoint)
-    parsed = urlsplit(ref)
-    host_parsed = urlsplit(request.host_url)
-    if (parsed.scheme in ("", "http", "https")) and (
-        parsed.netloc == "" or parsed.netloc == host_parsed.netloc
-    ):
-        return ref
-    return url_for(fallback_endpoint)
 
 @trips_bp.route("/trips/<int:trip_id>/delete", methods=["POST"])
+@login_required
 def delete_trip(trip_id):
     user_id = session.get("user_id")
-    if user_id is None:
-        flash("Please log in first.", "error")
-        return redirect(url_for("auth.login"))
-
-    target = _safe_redirect_target("trips.index")
 
     conn = get_db_connection()
     try:
@@ -334,7 +291,7 @@ def delete_trip(trip_id):
     except psycopg.Error as exc:
         conn.rollback()
         flash(f"Database error: {exc.diag.message_primary or exc}", "error")
-        return redirect(target)
+        return redirect("trips.my_trips")
     finally:
         conn.close()
 
@@ -343,4 +300,121 @@ def delete_trip(trip_id):
     else:
         flash("Trip not found or you don't have permission to delete it.", "error")
 
-    return redirect(target)
+    return redirect("trips.my_trips")
+
+
+@trips_bp.route("/my-trips", methods=["GET"])
+@login_required
+def my_trips():
+    user_id = session["user_id"]
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT t.trip_id,
+                       t.destination_id,
+                       t.start_date,
+                       t.end_date,
+                       t.budget,
+                       t.travel_style,
+                       t.visibility,
+                       (t.end_date >= CURRENT_DATE) AS is_upcoming,
+                       d.name   AS city,
+                       d.region AS region,
+                       c.name   AS country_name
+                FROM Trip t
+                JOIN Destination d ON d.destination_id = t.destination_id
+                JOIN Country c     ON c.country_id = d.country_id
+                WHERE t.user_id = %s
+                ORDER BY t.start_date DESC, t.trip_id DESC;
+                """,
+                (user_id,),
+            )
+            trips_list = cur.fetchall()
+
+            cur.execute(
+                """
+                SELECT m.match_id,
+                       CASE
+                           WHEN req_t.user_id = %(user_id)s THEN req_t.trip_id
+                           ELSE tgt_t.trip_id
+                       END AS my_trip_id,
+                       CASE
+                           WHEN req_t.user_id = %(user_id)s THEN 'sent'
+                           ELSE 'incoming'
+                       END AS direction,
+                       m.status,
+                       m.created_at,
+                       m.responded_at,
+                       other_t.trip_id    AS other_trip_id,
+                       other_t.start_date AS other_start_date,
+                       other_t.end_date   AS other_end_date,
+                       other_u.user_id    AS other_user_id,
+                       other_u.first_name || ' ' || other_u.last_name AS other_traveler_name
+                FROM Match m
+                JOIN Trip req_t     ON req_t.trip_id = m.requester_trip_id
+                JOIN Trip tgt_t     ON tgt_t.trip_id = m.target_trip_id
+                JOIN Trip other_t   ON other_t.trip_id = CASE
+                                                             WHEN req_t.user_id = %(user_id)s THEN tgt_t.trip_id
+                                                             ELSE req_t.trip_id
+                                                         END
+                JOIN "User" other_u ON other_u.user_id = other_t.user_id
+                WHERE req_t.user_id = %(user_id)s
+                   OR tgt_t.user_id = %(user_id)s
+                ORDER BY
+                    CASE m.status
+                        WHEN 'accepted' THEN 1
+                        WHEN 'pending'  THEN 2
+                        WHEN 'rejected' THEN 3
+                        ELSE 4
+                    END,
+                    m.created_at DESC;
+                """,
+                {"user_id": user_id},
+            )
+            match_rows = cur.fetchall()
+    except psycopg.Error as exc:
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("trips.index"))
+    finally:
+        conn.close()
+
+    matches_by_trip = {}
+    for row in match_rows:
+        matches_by_trip.setdefault(row["my_trip_id"], []).append(row)
+
+    for trip in trips_list:
+        trip["matches"] = matches_by_trip.get(trip["trip_id"], [])
+
+    return render_template("mytrips.html", trips=trips_list)
+
+
+@trips_bp.route("/my-trips/<int:trip_id>/delete", methods=["POST"])
+@login_required
+def delete_my_trip(trip_id: int):
+    user_id = session["user_id"]
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM Trip WHERE trip_id = %s AND user_id = %s;",
+                (trip_id, user_id),
+            )
+            deleted = cur.rowcount
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("trips.my_trips"))
+    finally:
+        conn.close()
+
+    if deleted:
+        flash("Trip deleted.", "success")
+    else:
+        flash("Trip not found or you don't have permission to delete it.", "error")
+
+    return redirect(url_for("trips.my_trips"))

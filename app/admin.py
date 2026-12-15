@@ -81,14 +81,14 @@ def _run_write(sql, params, success_message):
 
 # ---------------------------------------------------------------- dashboard
 
+
 @admin_bp.route("", methods=["GET"])
 @admin_required
 def dashboard():
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                """
+            cur.execute("""
                 SELECT (SELECT COUNT(*) FROM Country)     AS countries,
                        (SELECT COUNT(*) FROM Destination) AS destinations,
                        (SELECT COUNT(*) FROM Interest)    AS interests,
@@ -96,8 +96,7 @@ def dashboard():
                        (SELECT COUNT(*) FROM "User" WHERE role = 'admin')               AS admins,
                        (SELECT COUNT(*) FROM "User" WHERE account_status = 'suspended') AS suspended,
                        (SELECT COUNT(*) FROM Report WHERE status = 'open')              AS open_reports;
-                """
-            )
+                """)
             stats = cur.fetchone()
     finally:
         conn.close()
@@ -105,6 +104,7 @@ def dashboard():
 
 
 # ---------------------------------------------------------------- countries
+
 
 @admin_bp.route("/countries", methods=["GET"])
 @admin_required
@@ -140,8 +140,11 @@ def add_country():
     f = request.form
     _run_write(
         "INSERT INTO Country (name, iso2_code, iso3_code) VALUES (%s, %s, %s);",
-        (f.get("name", "").strip(), f.get("iso2_code", "").strip().upper(),
-         f.get("iso3_code", "").strip().upper()),
+        (
+            f.get("name", "").strip(),
+            f.get("iso2_code", "").strip().upper(),
+            f.get("iso3_code", "").strip().upper(),
+        ),
         "Country added.",
     )
     return redirect(url_for("admin.countries", q=f.get("q", "")))
@@ -157,8 +160,12 @@ def update_country(country_id):
         SET name = %s, iso2_code = %s, iso3_code = %s
         WHERE country_id = %s;
         """,
-        (f.get("name", "").strip(), f.get("iso2_code", "").strip().upper(),
-         f.get("iso3_code", "").strip().upper(), country_id),
+        (
+            f.get("name", "").strip(),
+            f.get("iso2_code", "").strip().upper(),
+            f.get("iso3_code", "").strip().upper(),
+            country_id,
+        ),
         "Country updated.",
     )
     return redirect(url_for("admin.countries", q=f.get("q", "")))
@@ -168,11 +175,14 @@ def update_country(country_id):
 @admin_required
 def delete_country(country_id):
     # Destination.country_id is ON DELETE RESTRICT: a country with destinations is refused.
-    _run_write("DELETE FROM Country WHERE country_id = %s;", (country_id,), "Country deleted.")
+    _run_write(
+        "DELETE FROM Country WHERE country_id = %s;", (country_id,), "Country deleted."
+    )
     return redirect(url_for("admin.countries", q=request.form.get("q", "")))
 
 
 # ---------------------------------------------------------------- destinations
+
 
 @admin_bp.route("/destinations", methods=["GET"])
 @admin_required
@@ -203,8 +213,12 @@ def destinations():
     finally:
         conn.close()
     return render_template(
-        "admin_destinations.html", destinations=rows, countries=all_countries,
-        q=q, country_id=country_id, limit=PAGE_LIMIT,
+        "admin_destinations.html",
+        destinations=rows,
+        countries=all_countries,
+        q=q,
+        country_id=country_id,
+        limit=PAGE_LIMIT,
     )
 
 
@@ -261,7 +275,8 @@ def update_destination(destination_id):
 def delete_destination(destination_id):
     # Trip and Activity use ON DELETE RESTRICT, so a city that is still used is refused.
     _run_write(
-        "DELETE FROM Destination WHERE destination_id = %s;", (destination_id,),
+        "DELETE FROM Destination WHERE destination_id = %s;",
+        (destination_id,),
         "Destination deleted.",
     )
     return redirect(url_for("admin.destinations", q=request.form.get("q", "")))
@@ -269,22 +284,21 @@ def delete_destination(destination_id):
 
 # ---------------------------------------------------------------- interests
 
+
 @admin_bp.route("/interests", methods=["GET"])
 @admin_required
 def interests():
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                """
+            cur.execute("""
                 SELECT i.interest_id, i.name, i.description,
                        COUNT(ui.user_id) AS user_count
                 FROM Interest i
                 LEFT JOIN UserInterest ui ON ui.interest_id = i.interest_id
                 GROUP BY i.interest_id
                 ORDER BY i.name;
-                """
-            )
+                """)
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -309,7 +323,11 @@ def update_interest(interest_id):
     f = request.form
     _run_write(
         "UPDATE Interest SET name = %s, description = %s WHERE interest_id = %s;",
-        (f.get("name", "").strip(), f.get("description", "").strip() or None, interest_id),
+        (
+            f.get("name", "").strip(),
+            f.get("description", "").strip() or None,
+            interest_id,
+        ),
         "Interest updated.",
     )
     return redirect(url_for("admin.interests"))
@@ -320,12 +338,15 @@ def update_interest(interest_id):
 def delete_interest(interest_id):
     # UserInterest uses ON DELETE CASCADE: the interest is also removed from user profiles.
     _run_write(
-        "DELETE FROM Interest WHERE interest_id = %s;", (interest_id,), "Interest deleted.",
+        "DELETE FROM Interest WHERE interest_id = %s;",
+        (interest_id,),
+        "Interest deleted.",
     )
     return redirect(url_for("admin.interests"))
 
 
 # ---------------------------------------------------------------- users
+
 
 @admin_bp.route("/users", methods=["GET"])
 @admin_required
@@ -354,14 +375,26 @@ def users():
                 ORDER BY open_reports DESC, u.user_id
                 LIMIT %(lim)s;
                 """,
-                {"q": q, "pattern": f"%{q}%", "status": status, "role": role, "lim": PAGE_LIMIT},
+                {
+                    "q": q,
+                    "pattern": f"%{q}%",
+                    "status": status,
+                    "role": role,
+                    "lim": PAGE_LIMIT,
+                },
             )
             rows = cur.fetchall()
     finally:
         conn.close()
     return render_template(
-        "admin_users.html", users=rows, q=q, status=status, role=role,
-        roles=ROLES, statuses=STATUSES, limit=PAGE_LIMIT,
+        "admin_users.html",
+        users=rows,
+        q=q,
+        status=status,
+        role=role,
+        roles=ROLES,
+        statuses=STATUSES,
+        limit=PAGE_LIMIT,
     )
 
 
@@ -390,5 +423,7 @@ def delete_user(user_id):
         return back
     # Trips, matches, messages, activities and reviews of the user are removed by
     # ON DELETE CASCADE; reports they handled keep the report with handled_by = NULL.
-    _run_write('DELETE FROM "User" WHERE user_id = %s;', (user_id,), "User account deleted.")
+    _run_write(
+        'DELETE FROM "User" WHERE user_id = %s;', (user_id,), "User account deleted."
+    )
     return back

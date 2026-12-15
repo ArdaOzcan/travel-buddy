@@ -13,6 +13,8 @@ from flask import (
 )
 from psycopg.rows import dict_row
 
+from app.auth import login_required
+
 from .db import get_db_connection
 
 profile_bp = Blueprint("profile", __name__)
@@ -22,11 +24,9 @@ TRAVEL_STYLES = {"budget", "backpacking", "comfort", "luxury", "adventure"}
 
 
 @profile_bp.route("/profilesettings", methods=["GET", "POST"])
+@login_required
 def profile_settings():
     user_id = session.get("user_id")
-    if user_id is None:
-        flash("Please log in to edit your profile.", "error")
-        return redirect(url_for("auth.login"))
 
     connection = get_db_connection()
     try:
@@ -313,17 +313,10 @@ def profile(user_id):
 
 
 @profile_bp.route("/users/<int:user_id>/reviews", methods=["POST"])
+@login_required
 def add_review(user_id):
+    reviewer_id = session.get("user_id")
 
-    # only logged in users can add review
-    reviewer_id = session.get(
-        "user_id"
-    )  # yorumu yazanın id si sessiondan geliyor, böylece kimse başkası adına yorum yazamaz
-    if reviewer_id is None:
-        flash("Please log in to write review.", "error")
-        return redirect(url_for("auth.login"))
-
-    # read the form
     comment = request.form.get("comment", "").strip() or None
 
     try:
@@ -335,8 +328,7 @@ def add_review(user_id):
     connection = get_db_connection()
     try:
         with connection.cursor() as cur:
-
-            # accepted match + end of the trip, used SELECT 1 to chekc if there is at least one record
+            # accepted match + end of the trip, used SELECT 1 to check if there is at least one record
             cur.execute(
                 """
                 SELECT 1 

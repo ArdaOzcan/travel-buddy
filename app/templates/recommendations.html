@@ -43,10 +43,10 @@
         <tr>
           <td><a href="{{ url_for('profile.profile', user_id=b.their_user_id) }}">{{ b.traveler_name }}</a></td>
           <td>{{ b.city }}, {{ b.country }}</td>
-          <td>{{ b.start_date }} → {{ b.end_date }}</td>
+          <td>{{ b.start_date }} to {{ b.end_date }}</td>
           <td>
             {{ b.overlap_days }} day{{ "s" if b.overlap_days != 1 }}
-            <div class="muted">your trip: {{ b.my_start_date }} → {{ b.my_end_date }}</div>
+            <div class="muted">your trip: {{ b.my_start_date }} to {{ b.my_end_date }}</div>
           </td>
           <td>
             {{ b.shared_interests }}

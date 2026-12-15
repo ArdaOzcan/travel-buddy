@@ -68,7 +68,7 @@
                 </div>
               </td>
               <td>{{ t.country_name }}</td>
-              <td style="white-space: nowrap;">{{ t.start_date }} → {{ t.end_date }}</td>
+              <td style="white-space: nowrap;">{{ t.start_date }} to {{ t.end_date }}</td>
               <td>{{ (t.travel_style or "")|capitalize }}</td>
               <td>
                 {% if t.budget is not none %}
@@ -93,15 +93,15 @@
                           <a href="{{ url_for('profile.profile', user_id=m.other_user_id) }}">
                             {{ m.other_traveler_name }}
                           </a>
-                          <div class="muted">{{ m.other_start_date }} → {{ m.other_end_date }}</div>
+                          <div class="muted">{{ m.other_start_date }} to {{ m.other_end_date }}</div>
                           {% if m.status == "accepted" %}
                             <div>
-                              <a href="{{ url_for('messages.conversation', match_id=m.match_id) }}">Chat →</a>
+                              <a href="{{ url_for('messages.conversation', match_id=m.match_id) }}">Chat to</a>
                             </div>
                           {% endif %}
                           {% if m.direction == "incoming" and m.status == "pending" %}
                             <div>
-                              <a href="{{ url_for('notifications.index') }}">Respond in Notifications →</a>
+                              <a href="{{ url_for('notifications.index') }}">Respond in Notifications to</a>
                             </div>
                           {% endif %}
                         </div>
@@ -114,11 +114,11 @@
               </td>
               <td class="actions">
                 {% if t.visibility == "public" %}
-                  <a href="{{ url_for('trips.trips', trip_id=t.trip_id) }}">Details</a>
+                  <a href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">Details</a>
                   <br>
                 {% endif %}
                 <form method="POST"
-                      action="{{ url_for('mytrips.delete_my_trip', trip_id=t.trip_id) }}"
+                      action="{{ url_for('trips.delete_my_trip', trip_id=t.trip_id) }}"
                       style="display:inline; margin-top: 0.25rem;"
                       onsubmit="return confirm('Are you sure you want to delete this trip?');">
                   <button type="submit">Delete</button>

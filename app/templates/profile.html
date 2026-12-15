@@ -16,7 +16,7 @@
   <h1>{{ user.first_name }} {{ user.last_name }}</h1>
   {% if is_own_profile %}
     <div class="profile-actions">
-      <a class="btn-link" href="{{ url_for('mytrips.my_trips') }}">My Trips &amp; Matches</a>
+      <a class="btn-link" href="{{ url_for('trips.my_trips') }}">My Trips &amp; Matches</a>
       <a class="btn-link" href="{{ url_for('profile.profile_settings') }}">Edit profile</a>
     </div>
   {% endif %}
@@ -30,7 +30,7 @@
   <div class="section-head">
     <h2>Upcoming Trips ({{ upcoming_trips|length }})</h2>
     {% if is_own_profile %}
-      <a href="{{ url_for('mytrips.my_trips') }}">View all My Trips &amp; Matches →</a>
+      <a href="{{ url_for('trips.my_trips') }}">View all My Trips &amp; Matches to</a>
     {% endif %}
   </div>
   {% if upcoming_trips %}
@@ -55,13 +55,13 @@
               <div class="badge-overlap">Overlaps {{ t.overlap_days }} day{{ "s" if t.overlap_days != 1 }}</div>
             {% endif %}
           </td>
-          <td>{{ t.start_date }} → {{ t.end_date }}</td>
+          <td>{{ t.start_date }} to {{ t.end_date }}</td>
           <td>{{ (t.travel_style or "")|capitalize }}</td>
           {% if is_own_profile %}
             <td>{{ t.visibility|capitalize }}</td>
           {% endif %}
           <td>
-            <a href="{{ url_for('trips.trips', trip_id=t.trip_id) }}">
+            <a href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">
               {{ "View & Match" if not is_own_profile and t.overlap_days > 0 else "Details" }}
             </a>
             {% if is_own_profile %}
@@ -100,7 +100,7 @@
               {{ t.city }}, {{ t.country_name }}
             </a>
           </td>
-          <td>{{ t.start_date }} → {{ t.end_date }}</td>
+          <td>{{ t.start_date }} to {{ t.end_date }}</td>
           <td>{{ (t.travel_style or "")|capitalize }}</td>
         </tr>
         {% endfor %}

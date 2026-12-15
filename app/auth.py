@@ -1,3 +1,5 @@
+from functools import wraps
+
 import bcrypt
 import psycopg
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
@@ -5,6 +7,20 @@ from flask import Blueprint, flash, redirect, render_template, request, session,
 from .db import get_db_connection
 
 auth_bp = Blueprint("auth", __name__)
+
+
+def login_required(view_func):
+    """Ensure the user is logged in via the app's session-based auth."""
+
+    @wraps(view_func)
+    def wrapped(*args, **kwargs):
+        if session.get("user_id") is None:
+            flash("Please log in.", "error")
+            return redirect(url_for("auth.login"))
+        return view_func(*args, **kwargs)
+
+    return wrapped
+
 
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
@@ -39,8 +55,6 @@ def register():
                 """,
                 (email, password_hash, first_name, last_name),
             )
-
-            new_user = cur.fetchone()
         connection.commit()
 
     except psycopg.errors.UniqueViolation:
@@ -57,7 +71,7 @@ def register():
         connection.close()
 
     # 5- success, go back to form
-    flash(f"Account created! Your user id is {new_user['user_id']}.", "success")
+    flash("Account created!", "success")
     return redirect(url_for("auth.login"))
 
 
