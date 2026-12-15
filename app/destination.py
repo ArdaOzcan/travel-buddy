@@ -80,7 +80,7 @@ def destination_detail(destination_id: int):
                 )
                 SELECT t.trip_id,
                        t.user_id,
-                       u.first_name || ' ' || u.last_name AS traveler_name,
+                       CONCAT(u.first_name, ' ', u.last_name) AS traveler_name,
                        t.start_date,
                        t.end_date,
                        t.travel_style,

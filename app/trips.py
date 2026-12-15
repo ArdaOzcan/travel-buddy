@@ -138,11 +138,7 @@ def get_trip(trip_id: int):
     trip_data["start_date"] = _format_date(trip_data["start_date"])
     trip_data["end_date"] = _format_date(trip_data["end_date"])
 
-    return render_template(
-        "trip.html",
-        **trip_data,
-        overlaps=overlaps,
-    )
+    return render_template("trip.html", overlaps=overlaps, **trip_data)
 
 
 @trips_bp.route("/trips/<int:trip_id>/match", methods=["POST"])
@@ -274,35 +270,6 @@ def create_trip():
     return redirect(url_for("trips.my_trips"))
 
 
-@trips_bp.route("/trips/<int:trip_id>/delete", methods=["POST"])
-@login_required
-def delete_trip(trip_id):
-    user_id = session.get("user_id")
-
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM Trip WHERE trip_id = %s AND user_id = %s;",
-                (trip_id, user_id),
-            )
-            deleted = cur.rowcount
-        conn.commit()
-    except psycopg.Error as exc:
-        conn.rollback()
-        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
-        return redirect("trips.my_trips")
-    finally:
-        conn.close()
-
-    if deleted:
-        flash("Trip deleted.", "success")
-    else:
-        flash("Trip not found or you don't have permission to delete it.", "error")
-
-    return redirect("trips.my_trips")
-
-
 @trips_bp.route("/my-trips", methods=["GET"])
 @login_required
 def my_trips():
@@ -391,10 +358,10 @@ def my_trips():
     return render_template("mytrips.html", trips=trips_list)
 
 
-@trips_bp.route("/my-trips/<int:trip_id>/delete", methods=["POST"])
+@trips_bp.route("/trips/<int:trip_id>/delete", methods=["POST"])
 @login_required
-def delete_my_trip(trip_id: int):
-    user_id = session["user_id"]
+def delete_trip(trip_id):
+    user_id = session.get("user_id")
 
     conn = get_db_connection()
     try:
