@@ -141,6 +141,58 @@ def get_trip(trip_id: int):
     return render_template("trip.html", overlaps=overlaps, **trip_data)
 
 
+@trips_bp.route("/trips/<int:trip_id>/match/cancel", methods=["POST"])
+@login_required
+def cancel_match_request(trip_id: int):
+    viewer_id = session["user_id"]
+
+    my_trip_id = request.form.get("my_trip_id", type=int)
+    if my_trip_id is None:
+        abort(400)
+
+    deleted = False
+    conn = get_db_connection()
+    try:
+        with conn.cursor(row_factory=dict_row) as cur:
+            # Verify the caller owns my_trip_id and isn't targeting their own trip.
+            cur.execute(
+                """
+                SELECT 1
+                FROM Trip AS mine
+                JOIN Trip AS target ON target.trip_id = %s
+                WHERE mine.trip_id = %s
+                  AND mine.user_id = %s
+                  AND target.user_id <> %s;
+                """,
+                (trip_id, my_trip_id, viewer_id, viewer_id),
+            )
+            if cur.fetchone() is None:
+                abort(403)
+
+            cur.execute(
+                """
+                DELETE FROM Match
+                WHERE requester_trip_id = %(my_trip_id)s
+                  AND target_trip_id = %(target_trip_id)s
+                  AND status = 'pending';
+                """,
+                {"my_trip_id": my_trip_id, "target_trip_id": trip_id},
+            )
+            deleted = cur.rowcount > 0
+        conn.commit()
+    except psycopg.Error:
+        conn.rollback()
+        abort(500)
+    finally:
+        conn.close()
+
+    if deleted:
+        flash("Cancelled match request.", "success")
+    else:
+        flash("No pending match request to cancel.", "error")
+    return redirect(url_for("trips.get_trip", trip_id=trip_id))
+
+
 @trips_bp.route("/trips/<int:trip_id>/match", methods=["POST"])
 @login_required
 def match_trip(trip_id: int):

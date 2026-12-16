@@ -37,7 +37,15 @@
       {% if o.state == "accepted" %}
       <button disabled>Matched</button>
       {% elif o.state == "pending" %}
-      <button disabled>Requested…</button>
+      <form
+        method="post"
+        action="{{ url_for('trips.cancel_match_request', trip_id=trip_id) }}"
+      >
+        <input type="hidden" name="my_trip_id" value="{{ o.trip_id }}" />
+        <button type="submit">
+            Cancel request
+        </button>
+      </form>
       {% elif o.state == "rejected" %}
       <button disabled>Declined</button>
       {% else %}
