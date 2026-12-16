@@ -1,6 +1,6 @@
 import os
 
-from flask import Flask
+from flask import Flask, jsonify, render_template, request
 
 from .activity import activity_bp
 from .admin import admin_bp
@@ -14,6 +14,47 @@ from .trips import trips_bp
 
 app = Flask(__name__)
 app.secret_key = os.getenv("JWT_SECRET_KEY", "dev-secret-key")
+
+
+def _wants_json_response() -> bool:
+    if request.is_json:
+        return True
+    best = request.accept_mimetypes.best_match(["application/json", "text/html"])
+    return (
+        best == "application/json"
+        and request.accept_mimetypes[best] > request.accept_mimetypes["text/html"]
+    )
+
+
+@app.errorhandler(401)
+def handle_unauthorized(err):
+    if _wants_json_response():
+        return (
+            jsonify(
+                {
+                    "error": "Unauthorized",
+                    "message": "Authentication is required to access this resource.",
+                }
+            ),
+            401,
+        )
+    return render_template("401.html"), 401
+
+
+@app.errorhandler(403)
+def handle_forbidden(err):
+    if _wants_json_response():
+        return (
+            jsonify(
+                {
+                    "error": "Forbidden",
+                    "message": "You do not have permission to access this resource.",
+                }
+            ),
+            403,
+        )
+    return render_template("403.html"), 403
+
 
 app.register_blueprint(trips_bp)
 app.register_blueprint(auth_bp)
