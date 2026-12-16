@@ -2,7 +2,16 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 import psycopg
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from .auth import login_required
 from .db import get_db_connection
@@ -275,36 +284,46 @@ def update_activity(activity_id: int):
     max_part_raw = request.form.get("max_participants", "").strip()
     status = request.form.get("status", "active").strip()
 
-    if not title or len(title) > 100:
-        flash("Title is required (max 100 characters).", "error")
-        return redirect(url_for("activity.list_activities"))
-
-    if meeting_point and len(meeting_point) > 255:
-        flash("Meeting point can be at most 255 characters.", "error")
-        return redirect(url_for("activity.list_activities"))
-
-    if status not in ALLOWED_ACTIVITY_STATUSES:
-        flash("Invalid activity status.", "error")
-        return redirect(url_for("activity.list_activities"))
-
-    try:
-        max_participants = int(max_part_raw)
-    except ValueError:
-        flash("Invalid max participants value.", "error")
-        return redirect(url_for("activity.list_activities"))
-
-    if max_participants < 2:
-        flash("Max participants must be at least 2.", "error")
-        return redirect(url_for("activity.list_activities"))
-
-    estimated_cost, cost_err = _parse_cost(cost_raw)
-    if cost_err:
-        flash(cost_err, "error")
-        return redirect(url_for("activity.list_activities"))
-
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            cur.execute(
+                "SELECT organizer_id FROM Activity WHERE activity_id = %s;",
+                (activity_id,),
+            )
+            activity = cur.fetchone()
+            if activity is None:
+                abort(404)
+            if activity["organizer_id"] != organizer_id:
+                abort(403)
+
+            if not title or len(title) > 100:
+                flash("Title is required (max 100 characters).", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            if meeting_point and len(meeting_point) > 255:
+                flash("Meeting point can be at most 255 characters.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            if status not in ALLOWED_ACTIVITY_STATUSES:
+                flash("Invalid activity status.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            try:
+                max_participants = int(max_part_raw)
+            except ValueError:
+                flash("Invalid max participants value.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            if max_participants < 2:
+                flash("Max participants must be at least 2.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            estimated_cost, cost_err = _parse_cost(cost_raw)
+            if cost_err:
+                flash(cost_err, "error")
+                return redirect(url_for("activity.list_activities"))
+
             cur.execute(
                 """
                 SELECT COUNT(*) AS joined_count
@@ -345,7 +364,6 @@ def update_activity(activity_id: int):
                     organizer_id,
                 ),
             )
-            updated = cur.rowcount
         conn.commit()
     except psycopg.Error as exc:
         conn.rollback()
@@ -354,11 +372,7 @@ def update_activity(activity_id: int):
     finally:
         conn.close()
 
-    if updated:
-        flash("Activity updated.", "success")
-    else:
-        flash("Activity not found or you are not the organizer.", "error")
-
+    flash("Activity updated.", "success")
     return redirect(url_for("activity.list_activities"))
 
 
@@ -371,6 +385,16 @@ def cancel_activity(activity_id: int):
     try:
         with conn.cursor() as cur:
             cur.execute(
+                "SELECT organizer_id FROM Activity WHERE activity_id = %s;",
+                (activity_id,),
+            )
+            activity = cur.fetchone()
+            if activity is None:
+                abort(404)
+            if activity["organizer_id"] != organizer_id:
+                abort(403)
+
+            cur.execute(
                 """
                 UPDATE Activity
                 SET status = 'cancelled'
@@ -379,7 +403,6 @@ def cancel_activity(activity_id: int):
                 """,
                 (activity_id, organizer_id),
             )
-            updated = cur.rowcount
         conn.commit()
     except psycopg.Error as exc:
         conn.rollback()
@@ -388,11 +411,7 @@ def cancel_activity(activity_id: int):
     finally:
         conn.close()
 
-    if updated:
-        flash("Activity cancelled.", "success")
-    else:
-        flash("Activity not found or you are not the organizer.", "error")
-
+    flash("Activity cancelled.", "success")
     return redirect(url_for("activity.list_activities"))
 
 
@@ -405,10 +424,19 @@ def delete_activity(activity_id: int):
     try:
         with conn.cursor() as cur:
             cur.execute(
+                "SELECT organizer_id FROM Activity WHERE activity_id = %s;",
+                (activity_id,),
+            )
+            activity = cur.fetchone()
+            if activity is None:
+                abort(404)
+            if activity["organizer_id"] != organizer_id:
+                abort(403)
+
+            cur.execute(
                 "DELETE FROM Activity WHERE activity_id = %s AND organizer_id = %s;",
                 (activity_id, organizer_id),
             )
-            deleted = cur.rowcount
         conn.commit()
     except psycopg.Error as exc:
         conn.rollback()
@@ -417,11 +445,7 @@ def delete_activity(activity_id: int):
     finally:
         conn.close()
 
-    if deleted:
-        flash("Activity deleted.", "success")
-    else:
-        flash("Activity not found or you are not the organizer.", "error")
-
+    flash("Activity deleted.", "success")
     return redirect(url_for("activity.list_activities"))
 
 

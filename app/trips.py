@@ -62,9 +62,8 @@ def _get_match_state(r):
 
 
 @trips_bp.route("/trips/<int:trip_id>", methods=["GET"])
-@login_required
 def get_trip(trip_id: int):
-    user_id = session["user_id"]
+    user_id = session.get("user_id")
 
     conn = get_db_connection()
     try:
@@ -73,7 +72,7 @@ def get_trip(trip_id: int):
                 """
                 SELECT  trip_id, d.destination_id, d.name AS destination_name, start_date, end_date, t.travel_style,
                         u.user_id AS organizer_id, CONCAT(u.first_name, ' ', u.last_name) AS organizer_name,
-                        (t.user_id = %(user_id)s) AS is_own_trip
+                        COALESCE(t.user_id = %(user_id)s, FALSE) AS is_own_trip
                 FROM Trip t, Destination d, "User" u
                 WHERE   t.trip_id = %(trip_id)s AND t.visibility = 'public' AND t.user_id = u.user_id
                         AND d.destination_id = t.destination_id;  
@@ -85,7 +84,7 @@ def get_trip(trip_id: int):
                 abort(404)
 
             overlaps = []
-            if not trip_data["is_own_trip"]:
+            if user_id is not None and not trip_data["is_own_trip"]:
                 cur.execute(
                     """
                     SELECT t.trip_id,
@@ -361,16 +360,22 @@ def my_trips():
 @trips_bp.route("/trips/<int:trip_id>/delete", methods=["POST"])
 @login_required
 def delete_trip(trip_id):
-    user_id = session.get("user_id")
+    user_id = session["user_id"]
 
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            cur.execute("SELECT user_id FROM Trip WHERE trip_id = %s;", (trip_id,))
+            trip = cur.fetchone()
+            if trip is None:
+                abort(404)
+            if trip["user_id"] != user_id:
+                abort(403)
+
             cur.execute(
                 "DELETE FROM Trip WHERE trip_id = %s AND user_id = %s;",
                 (trip_id, user_id),
             )
-            deleted = cur.rowcount
         conn.commit()
     except psycopg.Error as exc:
         conn.rollback()
@@ -379,9 +384,5 @@ def delete_trip(trip_id):
     finally:
         conn.close()
 
-    if deleted:
-        flash("Trip deleted.", "success")
-    else:
-        flash("Trip not found or you don't have permission to delete it.", "error")
-
+    flash("Trip deleted.", "success")
     return redirect(url_for("trips.my_trips"))

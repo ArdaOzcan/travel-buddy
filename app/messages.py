@@ -14,8 +14,7 @@ from flask import (
     url_for,
 )
 
-from app.auth import login_required
-
+from .auth import login_required
 from .db import get_db_connection
 
 messages_bp = Blueprint("messages", __name__)
@@ -119,7 +118,7 @@ def inbox():
 
 
 def _load_match_for_user(cur, match_id, user_id):
-    """Returns the match header if the user is one of its two travellers, else None."""
+    """Returns the match header; aborts 404 if missing or 403 if not a participant."""
     cur.execute(
         """
         SELECT m.match_id, m.status,
@@ -137,8 +136,10 @@ def _load_match_for_user(cur, match_id, user_id):
         (match_id,),
     )
     match = cur.fetchone()
-    if match is None or user_id not in (match["user_a"], match["user_b"]):
-        return None
+    if match is None:
+        abort(404)
+    if user_id not in (match["user_a"], match["user_b"]):
+        abort(403)
     return match
 
 
@@ -151,8 +152,6 @@ def conversation(match_id):
     try:
         with conn.cursor() as cur:
             match = _load_match_for_user(cur, match_id, user_id)
-            if match is None:
-                abort(404)
             if match["status"] != "accepted":
                 flash("The chat opens after the match request is accepted.", "error")
                 return redirect(url_for("messages.inbox"))
@@ -209,35 +208,30 @@ def conversation(match_id):
 @login_required
 def send_message(match_id):
     user_id = session["user_id"]
-
     content = request.form.get("content", "").strip()
-    if not content:
-        flash("Message cannot be empty.", "error")
-        return redirect(url_for("messages.conversation", match_id=match_id))
-    if len(content) > MAX_MESSAGE_LENGTH:
-        flash(f"Message can be at most {MAX_MESSAGE_LENGTH} characters.", "error")
-        return redirect(url_for("messages.conversation", match_id=match_id))
 
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            # The row is inserted only if the match is accepted and the sender owns one
-            # of its two trips. Otherwise the SELECT returns no row and nothing is inserted.
+            match = _load_match_for_user(cur, match_id, user_id)
+            if match["status"] != "accepted":
+                flash("You can only send messages in your own accepted matches.", "error")
+                return redirect(url_for("messages.inbox"))
+
+            if not content:
+                flash("Message cannot be empty.", "error")
+                return redirect(url_for("messages.conversation", match_id=match_id))
+            if len(content) > MAX_MESSAGE_LENGTH:
+                flash(f"Message can be at most {MAX_MESSAGE_LENGTH} characters.", "error")
+                return redirect(url_for("messages.conversation", match_id=match_id))
+
             cur.execute(
                 """
                 INSERT INTO Message (match_id, sender_id, content)
-                SELECT m.match_id, %(uid)s, %(content)s
-                FROM Match m
-                JOIN Trip t1 ON t1.trip_id = m.requester_trip_id
-                JOIN Trip t2 ON t2.trip_id = m.target_trip_id
-                WHERE m.match_id = %(mid)s
-                  AND m.status = 'accepted'
-                  AND %(uid)s IN (t1.user_id, t2.user_id)
-                RETURNING message_id;
+                VALUES (%s, %s, %s);
                 """,
-                {"uid": user_id, "content": content, "mid": match_id},
+                (match_id, user_id, content),
             )
-            inserted = cur.fetchone()
         conn.commit()
     except psycopg.Error as exc:
         conn.rollback()
@@ -246,9 +240,6 @@ def send_message(match_id):
     finally:
         conn.close()
 
-    if inserted is None:
-        flash("You can only send messages in your own accepted matches.", "error")
-        return redirect(url_for("messages.inbox"))
     return redirect(url_for("messages.conversation", match_id=match_id) + "#bottom")
 
 
@@ -260,8 +251,21 @@ def unsend_message(match_id, message_id):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            # Only the sender can take a message back. The extra conditions make sure the
-            # message belongs to this chat, so no other row can be deleted by changing the URL.
+            _load_match_for_user(cur, match_id, user_id)
+            cur.execute(
+                """
+                SELECT sender_id
+                FROM Message
+                WHERE message_id = %s AND match_id = %s;
+                """,
+                (message_id, match_id),
+            )
+            msg = cur.fetchone()
+            if msg is None:
+                abort(404)
+            if msg["sender_id"] != user_id:
+                abort(403)
+
             cur.execute(
                 """
                 DELETE FROM Message
@@ -271,7 +275,6 @@ def unsend_message(match_id, message_id):
                 """,
                 (message_id, match_id, user_id),
             )
-            deleted = cur.rowcount
         conn.commit()
     except psycopg.Error as exc:
         conn.rollback()
@@ -280,8 +283,5 @@ def unsend_message(match_id, message_id):
     finally:
         conn.close()
 
-    if deleted:
-        flash("Message unsent.", "success")
-    else:
-        flash("You can only unsend your own messages.", "error")
+    flash("Message unsent.", "success")
     return redirect(url_for("messages.conversation", match_id=match_id) + "#bottom")
