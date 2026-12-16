@@ -134,6 +134,7 @@ def login():
 
 
 @auth_bp.route("/logout", methods=["POST"])
+@login_required
 def logout():
     session.clear()
     flash("You have been logged out.", "success")
