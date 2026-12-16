@@ -33,7 +33,6 @@
     <h1>My Trips ({{ trips|length }})</h1>
     <div class="header-actions">
       <a class="btn-link" href="{{ url_for('trips.index') }}">+ Plan a Trip</a>
-      <a class="btn-link" href="{{ url_for('profile.profile', user_id=session['user_id']) }}">Back to Profile</a>
     </div>
   </div>
 
