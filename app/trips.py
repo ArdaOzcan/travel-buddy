@@ -71,12 +71,13 @@ def get_trip(trip_id: int):
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT  trip_id, d.destination_id, d.name AS destination_name, start_date, end_date, t.travel_style,
+                SELECT  trip_id, d.destination_id, d.name AS destination_name, c.name AS country_name, start_date, end_date, t.travel_style,
                         u.user_id AS organizer_id, CONCAT(u.first_name, ' ', u.last_name) AS organizer_name,
                         (t.user_id = %(user_id)s) AS is_own_trip
-                FROM Trip t, Destination d, "User" u
+                FROM Trip t, Destination d, "User" u, Country c
                 WHERE   t.trip_id = %(trip_id)s AND t.visibility = 'public' AND t.user_id = u.user_id
-                        AND d.destination_id = t.destination_id;  
+                        AND d.destination_id = t.destination_id
+                        AND c.country_id = d.country_id;  
                 """,
                 {"trip_id": trip_id, "user_id": user_id},
             )

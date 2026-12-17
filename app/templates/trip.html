@@ -9,7 +9,8 @@
 {% endblock %}
 
 {% block content %}
-    <h1>Trip to {{ destination_name }}</h1>
+<h1>Trip to <a class="btn-link" href="{{ url_for('destination.destination_detail', destination_id=destination_id) }}">{{ destination_name }}, {{ country_name }}</a>
+</h1>
     <h2>From {{ start_date }} to {{ end_date }}</h2>
     <p><b>Travel Style:</b> {{ travel_style }}</p>
     <h3>
@@ -26,8 +27,9 @@
     {% for o in overlaps %}
     <div class="overlap">
       <div>
-        <b>Your trip to {{ destination_name }}</b> ({{ o.start_date }} – {{
-        o.end_date }})<br />
+          <b><a class="btn-link" href="{{ url_for('trips.get_trip', trip_id=o.trip_id) }}">Your trip</a> to {{ destination_name }}</b>
+          ({{ o.start_date }} – {{ o.end_date }})
+          <br/>
         <small>
           Overlap: {{ o.overlap_start }} – {{ o.overlap_end }} ({{
           o.overlap_days }} day{{ "s" if o.overlap_days != 1 }})
@@ -55,7 +57,7 @@
       >
         <input type="hidden" name="my_trip_id" value="{{ o.trip_id }}" />
         <button type="submit">
-          {{ "Accept their request" if o.state == "incoming" else "Match" }}
+          {{ "Accept their request" if o.state == "incoming" else "Request match" }}
         </button>
       </form>
       {% endif %}
