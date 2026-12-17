@@ -2,21 +2,75 @@ from functools import wraps
 
 import bcrypt
 import psycopg
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from .db import get_db_connection
 
 auth_bp = Blueprint("auth", __name__)
 
 
+def _get_authenticated_user():
+    """Validate the session user live against PostgreSQL; abort 401/403 if invalid."""
+    user_id = session.get("user_id")
+    if user_id is None:
+        abort(401)
+
+    connection = get_db_connection()
+    try:
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                SELECT user_id, first_name, role, account_status
+                FROM "User"
+                WHERE user_id = %s;
+                """,
+                (user_id,),
+            )
+            user = cur.fetchone()
+    finally:
+        connection.close()
+
+    if user is None:
+        session.clear()
+        abort(401)
+
+    if user["account_status"] == "suspended":
+        session.clear()
+        abort(403)
+
+    session["first_name"] = user["first_name"]
+    session["role"] = user["role"]
+    return user
+
+
 def login_required(view_func):
-    """Ensure the user is logged in via the app's session-based auth."""
+    """Ensure the user is logged in and their account exists and is not suspended."""
 
     @wraps(view_func)
     def wrapped(*args, **kwargs):
-        if session.get("user_id") is None:
-            flash("Please log in.", "error")
-            return redirect(url_for("auth.login"))
+        _get_authenticated_user()
+        return view_func(*args, **kwargs)
+
+    return wrapped
+
+
+def admin_required(view_func):
+    """Ensure the user is logged in and has an active admin account in PostgreSQL."""
+
+    @wraps(view_func)
+    def wrapped(*args, **kwargs):
+        user = _get_authenticated_user()
+        if user["role"] != "admin" or user["account_status"] != "active":
+            abort(403)
         return view_func(*args, **kwargs)
 
     return wrapped
@@ -86,7 +140,7 @@ def login():
 
     if not email or not password:
         flash("E-mail and password are required.", "error")
-        return redirect(url_for("auth.login"))
+        return render_template("login.html"), 401
 
     # 2- find the user by email
     connection = get_db_connection()
@@ -117,12 +171,12 @@ def login():
 
     if not password_ok:
         flash("Wrong e-mail or password.", "error")
-        return redirect(url_for("auth.login"))
+        return render_template("login.html"), 401
 
     # 4- suspended accounts can not login
     if user["account_status"] == "suspended":
         flash("This account is suspended.", "error")
-        return redirect(url_for("auth.login"))
+        return render_template("login.html"), 403
 
     # 5- remember the user
     session["user_id"] = user["user_id"]

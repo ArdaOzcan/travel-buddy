@@ -1,8 +1,7 @@
 import psycopg
 from flask import Blueprint, abort, flash, redirect, render_template, session, url_for
 
-from app.auth import login_required
-
+from .auth import login_required
 from .db import get_db_connection
 
 notifications_bp = Blueprint("notifications", __name__)
@@ -89,20 +88,34 @@ def respond(match_id, action):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
-            # Only the owner of the target trip may answer, and only once
-            # (status must still be 'pending').
+            cur.execute(
+                """
+                SELECT m.status, t.user_id AS target_user_id
+                FROM Match m
+                JOIN Trip t ON t.trip_id = m.target_trip_id
+                WHERE m.match_id = %s;
+                """,
+                (match_id,),
+            )
+            match_row = cur.fetchone()
+            if match_row is None:
+                abort(404)
+            if match_row["target_user_id"] != user_id:
+                abort(403)
+            if match_row["status"] != "pending":
+                flash("This request was already answered.", "error")
+                return redirect(url_for("notifications.index"))
+
             cur.execute(
                 """
                 UPDATE Match
                 SET status = %s,
                     responded_at = CURRENT_TIMESTAMP
                 WHERE match_id = %s
-                  AND status = 'pending'
-                  AND target_trip_id IN (SELECT trip_id FROM Trip WHERE user_id = %s);
+                  AND status = 'pending';
                 """,
-                (new_status, match_id, user_id),
+                (new_status, match_id),
             )
-            updated = cur.rowcount
         conn.commit()
     except psycopg.Error as exc:
         conn.rollback()
@@ -111,8 +124,5 @@ def respond(match_id, action):
     finally:
         conn.close()
 
-    if updated == 0:
-        flash("This request does not exist, is not yours, or was already answered.", "error")
-    else:
-        flash(f"Match request {new_status}.", "success")
+    flash(f"Match request {new_status}.", "success")
     return redirect(url_for("notifications.index"))

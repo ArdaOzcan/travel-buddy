@@ -3,11 +3,10 @@
 # Every route checks the role in the database, not only in the session, so a user whose
 # admin role was taken away loses access at once.
 
-from functools import wraps
-
 import psycopg
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
+from .auth import admin_required
 from .db import get_db_connection
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -15,33 +14,6 @@ admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 PAGE_LIMIT = 50
 ROLES = ("user", "admin")
 STATUSES = ("active", "passive", "suspended")
-
-
-def admin_required(view_func):
-    @wraps(view_func)
-    def wrapped(*args, **kwargs):
-        user_id = session.get("user_id")
-        if user_id is None:
-            flash("Please log in first.", "error")
-            return redirect(url_for("auth.login"))
-
-        conn = get_db_connection()
-        try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    'SELECT role, account_status FROM "User" WHERE user_id = %s;',
-                    (user_id,),
-                )
-                me = cur.fetchone()
-        finally:
-            conn.close()
-
-        if me is None or me["role"] != "admin" or me["account_status"] != "active":
-            flash("This page is only for administrators.", "error")
-            return redirect(url_for("trips.index"))
-        return view_func(*args, **kwargs)
-
-    return wrapped
 
 
 def _db_error_message(exc):

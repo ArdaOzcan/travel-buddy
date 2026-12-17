@@ -13,8 +13,7 @@ from flask import (
 )
 from psycopg.rows import dict_row
 
-from app.auth import login_required
-
+from .auth import login_required
 from .db import get_db_connection
 
 profile_bp = Blueprint("profile", __name__)
