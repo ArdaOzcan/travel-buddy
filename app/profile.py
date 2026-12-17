@@ -213,7 +213,15 @@ def profile(user_id):
             # 1 - user info + average rating + number of reviews
             cur.execute(
                 """
-                SELECT u.user_id, u.first_name, u.last_name, u.bio, u.travel_style,
+                SELECT u.user_id,
+                       u.first_name,
+                       u.last_name,
+                       u.birth_date,
+                       u.gender,
+                       u.bio,
+                       u.primary_language,
+                       u.travel_style,
+                       u.profile_photo_url,
                        ROUND(AVG(r.rating), 2) AS avg_rating,
                        COUNT(r.review_id) AS review_count
                 FROM "User" u
@@ -300,9 +308,16 @@ def profile(user_id):
     finally:
         connection.close()
 
+    age = None
+    if user["birth_date"]:
+        today = date.today()
+        bd = user["birth_date"]
+        age = today.year - bd.year - ((today.month, today.day) < (bd.month, bd.day))
+
     return render_template(
         "profile.html",
         user=user,
+        age=age,
         interests=interests,
         upcoming_trips=upcoming_trips,
         past_trips=past_trips,

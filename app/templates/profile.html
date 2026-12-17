@@ -6,25 +6,73 @@
   th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
   .muted { color: #6b7280; font-size: 0.88rem; }
   .badge-overlap { color: #166534; font-size: 0.85rem; font-weight: 600; }
+  .profile-header { display: flex; gap: 1.1rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .profile-header h1 { margin: 0; }
+  .profile-avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 1px solid #d1d5db; background: #f3f4f6; flex-shrink: 0; }
+  .avatar-fallback { width: 72px; height: 72px; border-radius: 50%; border: 1px solid #d1d5db; background: #eff6ff; color: #1e3a8a; font-weight: 700; font-size: 1.35rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; user-select: none; }
   .profile-actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0 1rem; }
   .btn-link { display: inline-block; padding: 0.35rem 0.75rem; border: 1px solid #d1d5db; border-radius: 6px; text-decoration: none; color: #111827; background: #f9fafb; font-size: 0.9rem; }
   .btn-link:hover { background: #f3f4f6; }
+  .profile-meta { display: flex; gap: 0.6rem 1.5rem; flex-wrap: wrap; margin: 0.75rem 0; padding: 0.75rem 1rem; border: 1px solid #e5e7eb; border-radius: 8px; background: #fafafa; font-size: 0.92rem; }
+  .tag-row { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.75rem 0 1.25rem; align-items: center; }
+  .tag { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 999px; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
   .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
 {% endblock %}
 
 {% block content %}
-  <h1>{{ user.first_name }} {{ user.last_name }}</h1>
+  <div class="profile-header">
+    {% set initials = ((user.first_name or '')[:1] ~ (user.last_name or '')[:1])|upper %}
+    {% if user.profile_photo_url and (user.profile_photo_url.startswith('http://') or user.profile_photo_url.startswith('https://')) %}
+      <img class="profile-avatar"
+           src="{{ user.profile_photo_url }}"
+           alt="{{ user.first_name }} {{ user.last_name }}"
+           referrerpolicy="no-referrer"
+           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+      <div class="avatar-fallback" style="display: none;" aria-hidden="true">{{ initials }}</div>
+    {% else %}
+      <div class="avatar-fallback" aria-hidden="true">{{ initials }}</div>
+    {% endif %}
+    <div>
+      <h1>{{ user.first_name }} {{ user.last_name }}</h1>
+      {% if user.review_count > 0 %}
+        <div class="muted">★ {{ user.avg_rating }} / 5 ({{ user.review_count }} review{{ "s" if user.review_count != 1 }})</div>
+      {% endif %}
+    </div>
+  </div>
+
   {% if is_own_profile %}
     <div class="profile-actions">
       <a class="btn-link" href="{{ url_for('trips.my_trips') }}">My Trips &amp; Matches</a>
-      <a class="btn-link" href="{{ url_for('profile.profile_settings') }}">Edit profile</a>
+      <a class="btn-link" href="{{ url_for('profile.profile_settings') }}">Edit Profile &amp; Interests</a>
     </div>
   {% endif %}
 
   {% if user.bio %}<p>{{ user.bio }}</p>{% endif %}
-  {% if user.travel_style %}<p><strong>Travel style:</strong> {{ user.travel_style|capitalize }}</p>{% endif %}
+
+  {% if user.travel_style or user.primary_language or user.gender or user.birth_date %}
+    <div class="profile-meta">
+      {% if user.travel_style %}
+        <div><strong>Travel style:</strong> {{ user.travel_style|capitalize }}</div>
+      {% endif %}
+      {% if user.primary_language %}
+        <div><strong>Primary language:</strong> {{ user.primary_language }}</div>
+      {% endif %}
+      {% if user.gender %}
+        <div><strong>Gender:</strong> {{ user.gender.replace("_", " ").capitalize() }}</div>
+      {% endif %}
+      {% if user.birth_date %}
+        <div><strong>Birth date:</strong> {{ user.birth_date }}{% if age is not none %} ({{ age }} years old){% endif %}</div>
+      {% endif %}
+    </div>
+  {% endif %}
+
   {% if interests %}
-    <p><strong>Interests:</strong> {{ interests | join(", ") }}</p>
+    <div class="tag-row">
+      <strong>Interests:</strong>
+      {% for interest in interests %}
+        <span class="tag">{{ interest }}</span>
+      {% endfor %}
+    </div>
   {% endif %}
 
   <div class="section-head">
