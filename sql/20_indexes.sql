@@ -7,3 +7,7 @@ ON Trip (destination_id, start_date, end_date);
 -- Profile page and Q-03 look up reviews by the reviewed user.
 CREATE INDEX idx_review_reviewed_user 
 ON Review (reviewed_user_id);
+
+-- Group chat: load the messages of one trip in time order
+CREATE INDEX id_trip_message_trip
+ON TripMessage(trip_id, sent_at);

@@ -30,6 +30,8 @@ VALUES (:m, :u2, 'Hello!') RETURNING message_id AS msg \gset
 INSERT INTO Activity (organizer_id, destination_id, title, start_time, max_participants)
 VALUES (:u1, :d, 'Test tour', '2027-03-06 10:00', 4) RETURNING activity_id AS a \gset
 INSERT INTO ActivityParticipant (user_id, activity_id) VALUES (:u2, :a);
+INSERT INTO TripMessage(trip_id, sender_id, content)
+VALUES (:t1, :u1, 'See you in Test City!'); 
 INSERT INTO Review (reviewer_id, reviewed_user_id, rating) VALUES (:u1, :u2, 5);
 INSERT INTO Report (reporter_id, reported_user_id, reported_message_id, reason)
 VALUES (:u1, :u2, :msg, 'spam') RETURNING report_id AS r \gset
@@ -126,12 +128,18 @@ INSERT INTO Report (reporter_id, reported_user_id, reason) VALUES (:u1, :u2, 'bo
 \echo '--- T36 CHECK chk_report_not_self: reporting yourself'
 INSERT INTO Report (reporter_id, reported_user_id, reason) VALUES (:u1, :u1, 'spam');
 
+\echo '==================== TripMessage (group chat)'
+\echo '--- T37 CHECK chk_trip_message_content_not_empty: group message with only spaces'
+INSERT INTO TripMessage (trip_id, sender_id, content) VALUES (:t1, :u1, '   ');
+\echo '--- T38 FOREIGN KEY fk_trip_message_trip: group message for a trip that does not exist'
+INSERT INTO TripMessage (trip_id, sender_id, content) VALUES (-1, :u1, 'Hi all');
+
 \echo '==================== Referential actions'
-\echo '--- T37 ON DELETE SET NULL fk_report_message: delete a reported message, the report stays'
+\echo '--- T39 ON DELETE SET NULL fk_report_message: delete a reported message, the report stays'
 SELECT report_id, reported_message_id FROM Report WHERE report_id = :r;
 DELETE FROM Message WHERE message_id = :msg;
 SELECT report_id, reported_message_id FROM Report WHERE report_id = :r;
-\echo '--- T38 ON DELETE CASCADE: delete user Two, its rows in child tables disappear'
+\echo '--- T40 ON DELETE CASCADE: delete user Two, its rows in child tables disappear'
 SELECT (SELECT COUNT(*) FROM Trip WHERE user_id = :u2) AS trips,
        (SELECT COUNT(*) FROM Match WHERE match_id = :m) AS matches,
        (SELECT COUNT(*) FROM ActivityParticipant WHERE user_id = :u2) AS activities,
@@ -143,6 +151,12 @@ SELECT (SELECT COUNT(*) FROM Trip WHERE user_id = :u2) AS trips,
        (SELECT COUNT(*) FROM ActivityParticipant WHERE user_id = :u2) AS activities,
        (SELECT COUNT(*) FROM Review WHERE reviewed_user_id = :u2) AS reviews,
        (SELECT COUNT(*) FROM Report WHERE reported_user_id = :u2) AS reports;
+
+
+\echo '--- T41 ON DELETE CASCADE fk_trip_message_trip: delete trip One, its group messages disappear'
+SELECT COUNT(*) AS group_messages FROM TripMessage WHERE trip_id = :t1;
+DELETE FROM Trip WHERE trip_id = :t1;
+SELECT COUNT(*) AS group_messages FROM TripMessage WHERE trip_id = :t1;
 
 ROLLBACK;
 \echo '--- All test rows rolled back; the database is unchanged.'
