@@ -26,6 +26,7 @@
   details.edit-box { margin-top: 0.4rem; }
   details.edit-box summary { cursor: pointer; font-size: 0.84rem; color: #1d4ed8; }
   .edit-form { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.4rem; padding: 0.5rem; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; min-width: 220px; }
+  .edit-form label { font-size: 0.76rem; font-weight: 600; color: #4b5563; margin-top: 0.1rem; }
   .edit-form input, .edit-form select, .edit-form textarea { font-size: 0.84rem; padding: 0.3rem 0.45rem; }
 {% endblock %}
 
@@ -168,6 +169,10 @@
                       <summary>Edit</summary>
                       <form class="edit-form" method="POST" action="{{ url_for('activity.update_activity', activity_id=a.activity_id) }}">
                         <input type="text" name="title" maxlength="100" value="{{ a.title }}" required>
+                        <label>Start time</label>
+                        <input type="datetime-local" name="start_time" value="{{ a.start_time.strftime('%Y-%m-%dT%H:%M') }}" required>
+                        <label>End time (optional)</label>
+                        <input type="datetime-local" name="end_time" value="{{ a.end_time.strftime('%Y-%m-%dT%H:%M') if a.end_time else '' }}">
                         <input type="text" name="meeting_point" maxlength="255" placeholder="Meeting point" value="{{ a.meeting_point or '' }}">
                         <input type="number" name="estimated_cost" min="0" step="0.01" placeholder="Est. cost" value="{{ a.estimated_cost if a.estimated_cost is not none else '' }}">
                         <input type="number" name="max_participants" min="2" value="{{ a.max_participants }}" required>

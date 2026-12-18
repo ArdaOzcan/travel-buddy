@@ -97,15 +97,29 @@ def list_activities():
                 LEFT JOIN ActivityParticipant my_ap
                        ON my_ap.activity_id = a.activity_id
                       AND my_ap.user_id = %(viewer_id)s
-                WHERE a.organizer_id = %(viewer_id)s
-                    OR my_ap.status = 'joined'
-                    OR (a.status = 'active'
-                       AND a.start_time >= CURRENT_TIMESTAMP
-                       AND EXISTS (
-                           SELECT 1 FROM Trip t
-                           WHERE t.user_id = %(viewer_id)s
-                             AND t.destination_id = a.destination_id
-                             AND a.start_time::date BETWEEN t.start_date AND t.end_date))
+                WHERE (
+                    %(viewer_id)s IS NULL
+                    AND a.status = 'active'
+                    AND a.start_time >= CURRENT_TIMESTAMP
+                    AND u.account_status <> 'suspended'
+                )
+                OR (
+                    %(viewer_id)s IS NOT NULL
+                    AND (
+                        a.organizer_id = %(viewer_id)s
+                        OR my_ap.status = 'joined'
+                        OR (
+                            a.status = 'active'
+                            AND a.start_time >= CURRENT_TIMESTAMP
+                            AND EXISTS (
+                                SELECT 1 FROM Trip t
+                                WHERE t.user_id = %(viewer_id)s
+                                  AND t.destination_id = a.destination_id
+                                  AND a.start_time::date BETWEEN t.start_date AND t.end_date
+                            )
+                        )
+                    )
+                )
                 ORDER BY (a.status = 'active') DESC, a.start_time ASC, a.activity_id DESC
                 LIMIT 100;
                 """,
@@ -288,7 +302,11 @@ def update_activity(activity_id: int):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT organizer_id FROM Activity WHERE activity_id = %s;",
+                """
+                SELECT organizer_id, destination_id, start_time, end_time
+                FROM Activity
+                WHERE activity_id = %s;
+                """,
                 (activity_id,),
             )
             activity = cur.fetchone()
@@ -324,6 +342,49 @@ def update_activity(activity_id: int):
                 flash(cost_err, "error")
                 return redirect(url_for("activity.list_activities"))
 
+            if "start_time" in request.form:
+                start_time = _parse_datetime(request.form.get("start_time", "").strip())
+                if start_time is None:
+                    flash("Please enter a valid start time.", "error")
+                    return redirect(url_for("activity.list_activities"))
+            else:
+                start_time = activity["start_time"]
+
+            if "end_time" in request.form:
+                end_raw = request.form.get("end_time", "").strip()
+                if end_raw:
+                    end_time = _parse_datetime(end_raw)
+                    if end_time is None:
+                        flash("Please enter a valid end time.", "error")
+                        return redirect(url_for("activity.list_activities"))
+                else:
+                    end_time = None
+            else:
+                end_time = activity["end_time"]
+
+            if end_time is not None and end_time <= start_time:
+                flash("End time must be after start time.", "error")
+                return redirect(url_for("activity.list_activities"))
+
+            cur.execute(
+                """
+                SELECT 1
+                FROM Trip
+                WHERE user_id = %s
+                  AND destination_id = %s
+                  AND start_date <= %s::date
+                  AND end_date   >= %s::date
+                LIMIT 1;
+                """,
+                (organizer_id, activity["destination_id"], start_time, start_time),
+            )
+            if cur.fetchone() is None:
+                flash(
+                    "You can only schedule an activity on a date covered by one of your trips to this destination.",
+                    "error",
+                )
+                return redirect(url_for("activity.list_activities"))
+
             cur.execute(
                 """
                 SELECT COUNT(*) AS joined_count
@@ -346,6 +407,8 @@ def update_activity(activity_id: int):
                 UPDATE Activity
                 SET title = %s,
                     description = %s,
+                    start_time = %s,
+                    end_time = %s,
                     meeting_point = %s,
                     estimated_cost = %s,
                     max_participants = %s,
@@ -356,6 +419,8 @@ def update_activity(activity_id: int):
                 (
                     title,
                     description,
+                    start_time,
+                    end_time,
                     meeting_point,
                     estimated_cost,
                     max_participants,
@@ -567,6 +632,20 @@ def leave_activity(activity_id: int):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            cur.execute(
+                "SELECT organizer_id FROM Activity WHERE activity_id = %s;",
+                (activity_id,),
+            )
+            activity = cur.fetchone()
+            if activity is None:
+                abort(404)
+            if activity["organizer_id"] == user_id:
+                flash(
+                    "Organizers cannot leave their own activity; cancel or delete it instead.",
+                    "error",
+                )
+                return redirect(url_for("activity.list_activities"))
+
             cur.execute(
                 """
                 UPDATE ActivityParticipant
