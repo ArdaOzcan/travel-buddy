@@ -17,7 +17,7 @@ from psycopg.rows import dict_row
 from .auth import login_required
 from .db import get_db_connection
 from .recommendations import get_recommendations_data
-from .group_chat import MIN_GROUP_SIZE, get_group_members
+from .group_chat import is_group_chat_open, get_group_members
 
 trips_bp = Blueprint("trips", __name__)
 
@@ -133,11 +133,12 @@ def get_trip(trip_id: int):
                     )
 
 
-            # Group chat button: shown to members when the group has 3+ travelers.
+            # Group chat button: shown to members when the group chat is open.
             group_size = 0
             if user_id is not None:
                 members = get_group_members(cur, trip_id)
-                if len(members) >= MIN_GROUP_SIZE and any(m["user_id"] == user_id for m in members):
+                is_member = any(m["user_id"] == user_id for m in members)
+                if is_member and is_group_chat_open(cur, trip_id, members):
                     group_size = len(members)
 
     except psycopg.Error:

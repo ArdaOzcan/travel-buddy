@@ -49,6 +49,16 @@ def get_group_members(cur, trip_id):
     )
     return cur.fetchall()
 
+def is_group_chat_open(cur, trip_id, members):
+    """The chat opens when the group has 3+ travelers. Once someone has written in it,
+    it stays open even if the group gets smaller, so nobody loses the history."""
+    if len(members) >= MIN_GROUP_SIZE:
+        return True
+    cur.execute(
+        "SELECT EXISTS (SELECT 1 FROM TripMessage WHERE trip_id = %s) AS has_messages;",
+        (trip_id,),
+    )
+    return cur.fetchone()["has_messages"]
 
 
 def load_group(cur, trip_id):
@@ -72,7 +82,6 @@ def load_group(cur, trip_id):
 
 
 def is_member(members, user_id):
-    user_id = session["user_id"]
 
     return any(m["user_id"] == user_id for m in members)
 
@@ -91,7 +100,7 @@ def show(trip_id):
             if not is_member(members, user_id):
                 abort(403)
 
-            if len(members) < MIN_GROUP_SIZE:
+            if not is_group_chat_open(cur, trip_id, members):
                 flash("The group chat opens when at least 3 travelers are in the group. "
                       "Use the private chat in Messages instead.", "error")
                 return redirect(url_for("messages.inbox"))            
@@ -129,7 +138,7 @@ def send(trip_id):
             if not is_member(members, user_id):
                 abort(403)
 
-            if len(members) < MIN_GROUP_SIZE:
+            if not is_group_chat_open(cur, trip_id, members):
                 flash("The group chat opens when at least 3 travelers are in the group. "
                       "Use the private chat in Messages instead.", "error")
                 return redirect(url_for("messages.inbox"))

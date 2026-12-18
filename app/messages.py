@@ -163,7 +163,8 @@ def inbox():
                     ORDER BY sent_at DESC, trip_message_id DESC
                     LIMIT 1
                 ) last_msg ON TRUE
-                WHERE size.members >= %(min_size)s
+                WHERE size.members >= %(min_size)s      -- 3+ travelers
+                   OR last_msg.sent_at IS NOT NULL      -- or the chat was already started 
                 ORDER BY last_msg.sent_at DESC NULLS LAST, t.start_date;
                 """,
                 {"uid": user_id, "min_size": MIN_GROUP_SIZE},
