@@ -305,6 +305,19 @@ def profile(user_id):
                 (user_id,),
             )
             reviews = cur.fetchall()
+
+            #5 - the viewer's own review of this user (so they can edit or delete it)
+            my_review = None
+            if viewer_id is not None and not is_own_profile:
+                cur.execute(
+                    """
+                    SELECT rating, comment
+                    FROM Review
+                    WHERE reviewer_id = %s AND reviewed_user_id = %s;
+                    """,
+                    (viewer_id, user_id),
+                )
+                my_review = cur.fetchone()
     finally:
         connection.close()
 
@@ -322,6 +335,7 @@ def profile(user_id):
         upcoming_trips=upcoming_trips,
         past_trips=past_trips,
         reviews=reviews,
+        my_review = my_review,
         is_own_profile=is_own_profile,
     )
 
@@ -389,6 +403,94 @@ def add_review(user_id):
 
     flash("Your review has been saved.", "success")
     return redirect(url_for("profile.profile", user_id=user_id))
+
+
+@profile_bp.route("/users/<int:user_id>/reviews/update", methods=["POST"])
+@login_required
+def update_review(user_id):
+    reviewer_id = session["user_id"]
+
+    comment = request.form.get("comment", "").strip() or None
+
+    try:
+        rating = int(request.form.get("rating", ""))
+    except ValueError:
+        rating = None
+
+    if rating not in (1, 2, 3, 4, 5):
+        flash("Please choose a rating between 1 and 5.", "error")
+        return redirect(url_for("profile.profile", user_id=user_id))
+    if comment and len(comment) > 1000:
+        flash("Comment can be at most 1000 characters.", "error")
+        return redirect(url_for("profile.profile", user_id=user_id))
+
+    connection = get_db_connection()
+    try:
+        with connection.cursor() as cur:
+            #reviewer_id = the logged in user, so nobody can change someone else's review
+            cur.execute(
+                """
+                UPDATE Review
+                SET rating = %s, comment = %s
+                WHERE reviewer_id = %s AND reviewed_user_id = %s;
+                """,
+                (rating, comment, reviewer_id, user_id)
+            )
+
+            updated = cur.rowcount > 0
+        connection.commit()
+
+    except psycopg.Error as exc:
+        connection.rollback()
+        flash(f"Database error: {exc.diag.message_primary}", "error")
+        return redirect(url_for("profile.profile", user_id=user_id))
+    
+    finally:
+        connection.close()
+
+
+    if updated:
+        flash("Your review has been updated.", "success")
+    else:
+        flash("You have not reviewed this traveler yet.", "error")
+
+    return redirect(url_for("profile.profile", user_id=user_id))        
+
+
+
+@profile_bp.route("/users/<int:user_id>/reviews/delete", methods=["POST"])
+@login_required
+def delete_review(user_id):
+    reviewer_id = session["user_id"]
+
+    connection = get_db_connection()
+    try:
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                DELETE FROM Review
+                WHERE reviewer_id = %s AND reviewed_user_id = %s;
+                """,
+                (reviewer_id, user_id)
+            )
+            deleted = cur.rowcount > 0
+        connection.commit()
+
+    except psycopg.Error as exc:
+        connection.rollback()
+        flash(f"Database error: {exc.diag.message_primary}", "error")
+        return redirect(url_for("profile.profile", user_id=user_id))
+
+    finally:
+        connection.close()
+
+    if deleted:
+        flash("Your review has been deleted.", "success")
+    else:
+        flash("You have not reviewed this traveler yet.", "error")
+
+    return redirect(url_for("profile.profile", user_id=user_id))
+
 
 
 @profile_bp.route("/top-travelers", methods=["GET"])

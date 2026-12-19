@@ -133,6 +133,7 @@
             <span class="stars" role="img" aria-label="{{ r.rating }} out of 5 stars"><span class="stars-base">★★★★★</span><span class="stars-fill" style="width: {{ r.rating * 20 }}%">★★★★★</span></span>
             <a class="bt-name" href="{{ url_for('profile.profile', user_id=r.reviewer_id) }}">{{ r.reviewer_name }}</a>
             <span class="muted">{{ dmy(r.created_at) }}</span>
+            {% if r.reviewer_id == viewer %}<span class="muted">(your review)</span>{% endif %}
           </div>
           {% if r.comment %}<p>{{ r.comment }}</p>{% endif %}
         </li>
@@ -141,27 +142,41 @@
   {% else %}<p class="hint">No reviews yet.</p>{% endif %}
 {% endmacro %}
 
-{# ---- Write a review: star picker (radio buttons, same "rating" value 1–5) ---- #}
+{# ---- Write a review, or edit / delete your own review (star picker: radio buttons, "rating" 1–5) ---- #}
 {% macro review_form() %}
   {% if viewer and viewer != user.user_id %}
-    <form class="pf-write" method="POST" action="{{ url_for('profile.add_review', user_id=user.user_id) }}">
-      <h2>Write a review</h2>
-      <p class="pf-rule">You can only review travelers you have completed at least one trip with (an accepted match, after both trips ended).</p>
+    <form class="pf-write" id="review" method="POST"
+          action="{{ url_for('profile.update_review' if my_review else 'profile.add_review', user_id=user.user_id) }}">
+      <h2>{{ "Your review" if my_review else "Write a review" }}</h2>
+      {% if not my_review %}
+        <p class="pf-rule">You can only review travelers you have completed at least one trip with (an accepted match, after both trips ended).</p>
+      {% endif %}
       <fieldset class="pf-stars-input">
         <legend>Your rating</legend>
         <div class="pf-stars-row">
         {% for n in range(5, 0, -1) %}
-          <input type="radio" id="rate{{ n }}" name="rating" value="{{ n }}" required>
+          <input type="radio" id="rate{{ n }}" name="rating" value="{{ n }}" required
+                 {% if my_review and my_review.rating == n %}checked{% endif %}>
           <label for="rate{{ n }}" title="{{ n }} star{{ 's' if n != 1 }}">★<span class="visually-hidden">{{ n }} star{{ "s" if n != 1 }}</span></label>
         {% endfor %}
         </div>
       </fieldset>
       <label for="comment" class="pf-comment-label">Comment <span class="muted">(optional)</span></label>
-      <textarea id="comment" name="comment" maxlength="1000" rows="3" placeholder="How was travelling with {{ user.first_name }}?"></textarea>
-      <button type="submit">Send review</button>
+      <textarea id="comment" name="comment" maxlength="1000" rows="3" placeholder="How was travelling with {{ user.first_name }}?">{% if my_review and my_review.comment %}{{ my_review.comment }}{% endif %}</textarea>
+      {% if my_review %}
+        <div class="pf-write-actions">
+          <button type="submit">Update review</button>
+          <button type="submit" class="tt-delete"
+                  formaction="{{ url_for('profile.delete_review', user_id=user.user_id) }}" formnovalidate
+                  onclick="return confirm('Delete your review?');">Delete</button>
+        </div>
+      {% else %}
+        <button type="submit">Send review</button>
+      {% endif %}
     </form>
   {% endif %}
 {% endmacro %}
+
 
 {% block content %}
 
