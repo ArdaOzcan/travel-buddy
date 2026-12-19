@@ -2,59 +2,81 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Travel Buddy{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {# Page-specific CSS comes after style.css, so a page can still override the shared look. #}
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 1.5rem auto; padding: 0 1rem; }
-    nav { display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.75rem; margin-bottom: 1.5rem; border-bottom: 1px solid #ddd; gap: 1rem; flex-wrap: wrap; }
-    nav .links { display: flex; gap: 1rem; align-items: center; }
-    nav form { display: inline; margin: 0; }
-    nav button { padding: 0.25rem 0.6rem; font-size: 0.9rem; cursor: pointer; }
-    .flash { padding: 0.6rem 1rem; margin-bottom: 1rem; border-radius: 4px; }
-    .flash.error { background: #fee2e2; color: #991b1b; }
-    .flash.success, .flash.message { background: #dcfce7; color: #166534; }
     {% block extra_css %}{% endblock %}
   </style>
 </head>
 <body>
-  <nav>
-    <div class="links">
-      <a href="{{ url_for('trips.index') }}"><strong>Travel Buddy</strong></a>
-      <a href="{{ url_for('activity.list_activities') }}">Activities</a>
-      <a href="{{ url_for('recommendations.recommendations') }}">Recommendations</a>
-      <a href="{{ url_for('profile.top_travelers_q03') }}">Top travelers</a>
-    </div>
+  {% set ep = request.endpoint or "" %}
+  <header class="site-header">
+    <nav class="site-nav" aria-label="Main">
+      <a class="brand" href="{{ url_for('trips.index') }}" aria-label="Travel Buddy home">
+        {# Logo: a level airplane (side view) with the name on the fuselage; it pitches up on hover. #}
+        <svg class="brand-plane" viewBox="0 0 200 58" width="152" height="44" aria-hidden="true" focusable="false">
+          <path class="plane-fin" d="M8 6 H22 L44 24 H16 Z"/>
+          <path class="plane-wing" d="M106 38 H124 L96 56 H82 Z"/>
+          <path class="plane-body" d="M14 22 L150 18 C176 18 196 25 196 31 C196 37 180 42 158 42 L24 42 C16 42 10 34 14 22 Z"/>
+          <path class="plane-tailplane" d="M18 33 H42 L30 39 H16 Z"/>
+          <path class="plane-cockpit" d="M174 23 C180 23 186 25 189 28 H174 Z"/>
+          <text class="plane-name" x="94" y="36" text-anchor="middle">Travel Buddy</text>
+        </svg>
+      </a>
+      {# Menu items; on phones this strip scrolls sideways in one row. #}
+      <div class="nav-items">
+        <div class="links">
+          <a href="{{ url_for('activity.list_activities') }}"
+             {% if ep.startswith("activity.") %}aria-current="page"{% endif %}>Activities</a>
+          <a href="{{ url_for('recommendations.recommendations') }}"
+             {% if ep.startswith("recommendations.") %}aria-current="page"{% endif %}>Recommendations</a>
+          <a href="{{ url_for('profile.top_travelers_q03') }}"
+             {% if ep == "profile.top_travelers_q03" %}aria-current="page"{% endif %}>Top travelers</a>
+        </div>
 
-    <div class="links">
-      {% if session.get("user_id") %}
-        {% if session.get("role") == "admin" %}
-          <a href="{{ url_for('admin.dashboard') }}"><strong>Admin</strong></a>
-        {% endif %}
-        <a href="{{ url_for('trips.my_trips') }}">My Trips</a>
-        <a href="{{ url_for('messages.inbox') }}">
-          Messages{% if unread_count %} ({{ unread_count }}){% endif %}
-        </a>
-        <a href="{{ url_for('notifications.index') }}">
-          Notifications{% if pending_count %} ({{ pending_count }}){% endif %}
-        </a>
-        <a href="{{ url_for('profile.profile', user_id=session['user_id']) }}">
-          {{ session.get("first_name", "Profile") }}
-        </a>
-        <form method="POST" action="{{ url_for('auth.logout') }}">
-          <button type="submit">Log out</button>
-        </form>
-      {% else %}
-        <a href="{{ url_for('auth.login') }}">Log in</a>
-        <a href="{{ url_for('auth.register') }}">Sign up</a>
-      {% endif %}
-    </div>
-  </nav>
+        <div class="links">
+          {% if session.get("user_id") %}
+            {% if session.get("role") == "admin" %}
+              <a href="{{ url_for('admin.dashboard') }}"
+                 {% if ep.startswith("admin.") %}aria-current="page"{% endif %}><strong>Admin</strong></a>
+            {% endif %}
+            <a href="{{ url_for('trips.my_trips') }}"
+               {% if ep in ("trips.my_trips", "trips.edit_trip") %}aria-current="page"{% endif %}>My Trips</a>
+            <a href="{{ url_for('messages.inbox') }}"
+               {% if ep.startswith("messages.") %}aria-current="page"{% endif %}>
+              Messages{% if unread_count %} <span class="count">{{ unread_count }}</span>{% endif %}
+            </a>
+            <a href="{{ url_for('notifications.index') }}"
+               {% if ep.startswith("notifications.") %}aria-current="page"{% endif %}>
+              Notifications{% if pending_count %} <span class="count">{{ pending_count }}</span>{% endif %}
+            </a>
+            <a href="{{ url_for('profile.profile', user_id=session['user_id']) }}"
+               {% if ep == "profile.profile" and request.view_args and request.view_args.get("user_id") == session["user_id"] %}aria-current="page"{% endif %}>
+              {{ session.get("first_name", "Profile") }}
+            </a>
+            <form method="POST" action="{{ url_for('auth.logout') }}">
+              <button type="submit">Log out</button>
+            </form>
+          {% else %}
+            <a href="{{ url_for('auth.login') }}"
+               {% if ep == "auth.login" %}aria-current="page"{% endif %}>Log in</a>
+            <a class="nav-cta" href="{{ url_for('auth.register') }}">Sign up</a>
+          {% endif %}
+        </div>
+      </div>
+    </nav>
+  </header>
 
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for category, msg in messages %}
-      <div class="flash {{ category }}">{{ msg }}</div>
-    {% endfor %}
-  {% endwith %}
+  <main class="page">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, msg in messages %}
+        <div class="flash {{ category }}" role="status">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
 
-  {% block content %}{% endblock %}
+    {% block content %}{% endblock %}
+  </main>
 </body>
 </html>

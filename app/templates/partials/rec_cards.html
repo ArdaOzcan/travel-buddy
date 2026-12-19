@@ -1,0 +1,29 @@
+{# Shared pieces for recommendation postcards (home page and recommendations page).
+   Import with context so `today` is available:
+   {% import "partials/rec_cards.html" as rc with context %} #}
+
+{% macro status(day) -%}
+  {#- Days-left chip; yellow when the trip departs within a week. -#}
+  {%- set left = (day - today).days -%}
+  {%- if left <= 7 -%}<span class="rec-status is-soon">Departs in {{ left }} day{{ "s" if left != 1 }}</span>
+  {%- else -%}<span class="rec-status">In {{ left }} days</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro postcards(items) -%}
+  <ul class="postcards">
+    {% for it in items %}
+      <li class="postcard">
+        <div class="pc-top">
+          <span class="pc-date">{{ it.date.strftime("%d %b %Y") }}{% if it.end %} – {{ it.end.strftime("%d %b") }}{% endif %}</span>
+          {{ status(it.date) }}
+        </div>
+        <a class="pc-title" href="{{ it.href }}">{{ it.title }}</a>
+        <span class="pc-place">{{ it.place }}</span>
+        <div class="pc-foot">
+          <span>{{ it.stat }}</span>
+          {% if it.extra %}<span class="pc-extra">{{ it.extra }}</span>{% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{%- endmacro %}
