@@ -10,6 +10,7 @@ from .messages import messages_bp
 from .notifications import notifications_bp
 from .profile import profile_bp
 from .recommendations import recommendations_bp
+from .reports import reports_bp
 from .trips import trips_bp
 from .group_chat import group_chat_blueprint
 
@@ -67,3 +68,4 @@ app.register_blueprint(activity_bp)
 app.register_blueprint(messages_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(group_chat_blueprint)
+app.register_blueprint(reports_bp)

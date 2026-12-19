@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit report" if report else "Report " ~ reported.name }} — Travel Buddy{% endblock %}
+
+{% block content %}
+  <p class="chat-back"><a href="{{ url_for('reports.my_reports') if report else url_for('profile.profile', user_id=reported.user_id) }}">← Back</a></p>
+
+  <form class="st-plain-card rp-form" method="POST"
+        action="{{ url_for('reports.edit_report', report_id=report.report_id) if report else url_for('reports.new_report', user_id=reported.user_id) }}">
+    <h1>{{ "Edit your report" if report else "Report a traveler" }}</h1>
+    <p>
+      You are reporting
+      <a class="bt-name" href="{{ url_for('profile.profile', user_id=reported.user_id) }}">{{ reported.name }}</a>.
+      Only admins can see reports; {{ reported.name.split()[0] }} will not be told who reported them.
+    </p>
+
+    {% if message %}
+      <div class="rp-quote">
+        <span class="muted">Reported message · {{ message.sent_at.strftime("%d %b %Y, %H:%M") }}</span>
+        <p>{{ message.content }}</p>
+      </div>
+      {% if not report %}<input type="hidden" name="message_id" value="{{ message.message_id }}">{% endif %}
+    {% endif %}
+
+    <div class="st-field">
+      <label for="reason">Reason</label>
+      <select id="reason" name="reason" required>
+        <option value="">Choose a reason…</option>
+        {% for value, label in reasons %}
+          <option value="{{ value }}" {{ "selected" if form.reason == value }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="st-field">
+      <label for="description">What happened? <span class="muted">(required for "Other")</span></label>
+      <textarea id="description" name="description" rows="5" maxlength="{{ max_length }}"
+                placeholder="Give the admins a short description.">{{ form.description or "" }}</textarea>
+    </div>
+
+    <div class="st-actions">
+      <button type="submit">{{ "Save changes" if report else "Send report" }}</button>
+      <a class="pf-btn pf-btn--ghost" href="{{ url_for('reports.my_reports') if report else url_for('profile.profile', user_id=reported.user_id) }}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

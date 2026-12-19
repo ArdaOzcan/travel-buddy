@@ -54,6 +54,11 @@
     <div class="pf-actions {{ cls }}">
       <a class="pf-btn" href="{{ url_for('profile.profile_settings') }}">Edit profile &amp; interests</a>
       <a class="pf-btn pf-btn--ghost" href="{{ url_for('trips.my_trips') }}">My Trips &amp; matches</a>
+      <a class="pf-btn pf-btn--ghost" href="{{ url_for('reports.my_reports') }}">My reports</a>
+    </div>
+  {% elif viewer %}
+    <div class="pf-actions {{ cls }}">
+      <a class="pf-btn pf-btn--ghost" href="{{ url_for('reports.new_report', user_id=user.user_id) }}">Report this traveler</a>
     </div>
   {% endif %}
 {% endmacro %}

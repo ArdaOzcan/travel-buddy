@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}My reports — Travel Buddy{% endblock %}
+
+{% block content %}
+  <h1>My reports</h1>
+  <p class="muted">You can edit or withdraw a report while it is open. Once an admin has reviewed it, it is locked.</p>
+
+  {% if reports %}
+    <div class="table-wrap">
+      <table class="buddy-table">
+        <thead>
+          <tr><th>Traveler</th><th>Reason</th><th>Details</th><th>Sent</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          {% for r in reports %}
+            <tr>
+              <td data-label="Traveler"><a class="bt-name" href="{{ url_for('profile.profile', user_id=r.reported_user_id) }}">{{ r.reported_name }}</a></td>
+              <td data-label="Reason">{{ reason_labels[r.reason] }}</td>
+              <td data-label="Details">
+                {% if r.description %}{{ r.description }}{% else %}<span class="muted">No description</span>{% endif %}
+                {% if r.message_content %}<div class="rp-quote rp-quote--small"><span class="muted">Reported message</span><p>{{ r.message_content }}</p></div>{% endif %}
+                {% if r.status != "open" and r.admin_notes %}<div class="muted">Admin note: {{ r.admin_notes }}</div>{% endif %}
+              </td>
+              <td data-label="Sent" class="nowrap muted">{{ r.created_at.strftime("%d %b %Y") }}</td>
+              <td data-label="Status"><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+              <td data-label="Actions">
+                {% if r.status == "open" %}
+                  <div class="nt-actions">
+                    <a class="ac-btn" href="{{ url_for('reports.edit_report', report_id=r.report_id) }}">Edit</a>
+                    <form method="POST" action="{{ url_for('reports.withdraw_report', report_id=r.report_id) }}"
+                          onsubmit="return confirm('Withdraw this report?');">
+                      <button type="submit" class="ac-btn ac-danger">Withdraw</button>
+                    </form>
+                  </div>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="hint">You have not reported anyone. You can report a traveler from their profile page or from a chat message.</p>
+  {% endif %}
+{% endblock %}
