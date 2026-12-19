@@ -1,105 +1,137 @@
 {% extends "base.html" %}
 {% block title %}Profile Settings — Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  form.settings { max-width: 620px; }
-  label { display: block; margin-top: 1rem; font-weight: 600; }
-  input, select, textarea { width: 100%; box-sizing: border-box; padding: 0.5rem; margin-top: 0.25rem; font: inherit; }
-  textarea { min-height: 7rem; resize: vertical; }
-  .row { display: flex; gap: 1rem; }
-  .row > div { flex: 1; }
-  .interests-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
-  .interest-pill { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0; font-weight: 400; padding: 0.35rem 0.7rem; border: 1px solid #ccc; border-radius: 999px; cursor: pointer; user-select: none; }
-  .interest-pill input { width: auto; margin: 0; padding: 0; }
-  .actions { margin-top: 1.5rem; display: flex; gap: 1rem; align-items: center; }
-  .actions button { padding: 0.6rem 1.2rem; cursor: pointer; }
-  small { color: #555; font-weight: 400; }
-{% endblock %}
+{% set initials = ((form.first_name or '')[:1] ~ (form.last_name or '')[:1])|upper %}
+
+{# ---- Field groups (same names and ids as before, so the server side is unchanged) ---- #}
+{% macro f_account() %}
+  <div class="st-field st-wide">
+    <label for="email">E-mail</label>
+    <input id="email" type="email" name="email" maxlength="255" required value="{{ form.email or '' }}">
+  </div>
+  <div class="st-field">
+    <label for="first_name">First name</label>
+    <input id="first_name" name="first_name" maxlength="50" required value="{{ form.first_name or '' }}">
+  </div>
+  <div class="st-field">
+    <label for="last_name">Last name</label>
+    <input id="last_name" name="last_name" maxlength="50" required value="{{ form.last_name or '' }}">
+  </div>
+{% endmacro %}
+
+{% macro f_about() %}
+  <div class="st-field">
+    <label for="birth_date">Birth date</label>
+    <input id="birth_date" type="date" name="birth_date" value="{{ form.birth_date or '' }}">
+  </div>
+  <div class="st-field">
+    <label for="gender">Gender</label>
+    <select id="gender" name="gender">
+      <option value="">Not specified</option>
+      {% for g in genders %}<option value="{{ g }}" {{ "selected" if form.gender == g }}>{{ g.replace("_", " ").capitalize() }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="st-field">
+    <label for="primary_language">Primary language</label>
+    <input id="primary_language" name="primary_language" maxlength="50" value="{{ form.primary_language or '' }}">
+  </div>
+  <div class="st-field">
+    <label for="travel_style">Travel style</label>
+    <select id="travel_style" name="travel_style">
+      <option value="">Not specified</option>
+      {% for s in travel_styles %}<option value="{{ s }}" {{ "selected" if form.travel_style == s }}>{{ s.capitalize() }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="st-field st-wide">
+    <label for="bio">Bio <span class="st-count" data-count-for="bio"></span></label>
+    <textarea id="bio" name="bio" maxlength="500" rows="4">{{ form.bio or '' }}</textarea>
+  </div>
+{% endmacro %}
+
+{% macro f_photo() %}
+  <div class="st-photo">
+    <div class="st-photo-frame" data-photo-preview>
+      {% if form.profile_photo_url %}<img src="{{ form.profile_photo_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
+      <span>{{ initials }}</span>
+    </div>
+    <div class="st-field st-grow">
+      <label for="profile_photo_url">Profile photo URL</label>
+      <input id="profile_photo_url" type="url" name="profile_photo_url" maxlength="255" placeholder="https://…" value="{{ form.profile_photo_url or '' }}">
+      <p class="st-help">Paste a link to an image. Leave empty to show your initials.</p>
+    </div>
+  </div>
+{% endmacro %}
+
+{% macro f_interests() %}
+  {% if all_interests %}
+    <p class="st-help">Used to match you with travel buddies and destinations. <b class="st-picked"><span data-picked>{{ selected_interest_ids|length }}</span> selected</b></p>
+    <div class="st-chips">
+      {% for item in all_interests %}
+        <label class="st-chip">
+          <input type="checkbox" name="interest_ids" value="{{ item.interest_id }}" {{ "checked" if item.interest_id in selected_interest_ids }}>
+          <span>{{ item.name }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  {% else %}<p class="st-help">No interests configured in the database yet.</p>{% endif %}
+{% endmacro %}
+
+{% macro actions(cls="") %}
+  <div class="st-actions {{ cls }}">
+    <button type="submit">Save changes</button>
+    <a class="pf-btn pf-btn--ghost" href="{{ url_for('profile.profile', user_id=session['user_id']) }}">Cancel</a>
+  </div>
+{% endmacro %}
 
 {% block content %}
-    <h1>Profile Settings</h1>
+<form class="st-form" method="post" action="{{ url_for('profile.profile_settings') }}">
 
-    <form class="settings" method="post" action="{{ url_for('profile.profile_settings') }}">
-      <label for="email">Email</label>
-      <input id="email" type="email" name="email" maxlength="255" required
-             value="{{ form.email or '' }}" />
-
-      <div class="row">
-        <div>
-          <label for="first_name">First name</label>
-          <input id="first_name" name="first_name" maxlength="50" required
-                 value="{{ form.first_name or '' }}" />
+  <h1>Profile settings</h1>
+  <div class="st-layout">
+    <nav class="st-side" aria-label="Settings sections">
+      <a href="#s-account">Passport details</a>
+      <a href="#s-about">About you</a>
+      <a href="#s-interests">Interests</a>
+      {{ actions("st-actions--side") }}
+    </nav>
+    <div>
+      <section class="pf-passport st-card" id="s-account" aria-labelledby="s-account-title">
+        <div class="pf-passport-top"><span>Travel Buddy</span><h2 id="s-account-title">Passport details</h2></div>
+        <div class="st-card-body">
+          {{ f_photo() }}
+          <div class="st-grid">{{ f_account() }}</div>
         </div>
-        <div>
-          <label for="last_name">Last name</label>
-          <input id="last_name" name="last_name" maxlength="50" required
-                 value="{{ form.last_name or '' }}" />
-        </div>
-      </div>
+      </section>
+      <section class="st-card st-plain-card" id="s-about"><h2>About you</h2><div class="st-grid">{{ f_about() }}</div></section>
+      <section class="st-card st-plain-card" id="s-interests"><h2>Interests</h2>{{ f_interests() }}</section>
+    </div>
+  </div>
+</form>
 
-      <div class="row">
-        <div>
-          <label for="birth_date">Birth date</label>
-          <input id="birth_date" type="date" name="birth_date"
-                 value="{{ form.birth_date or '' }}" />
-        </div>
-        <div>
-          <label for="gender">Gender</label>
-          <select id="gender" name="gender">
-            <option value="">Not specified</option>
-            {% for g in genders %}
-              <option value="{{ g }}" {{ "selected" if form.gender == g }}>
-                {{ g.replace("_", " ").capitalize() }}
-              </option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
+<script>
+  // Display only: bio character count, interest counter, photo preview.
+  (function () {
+    var bio = document.getElementById("bio"), out = document.querySelector('[data-count-for="bio"]');
+    function count() { if (out) out.textContent = bio.value.length + " / 500"; }
+    if (bio) { bio.addEventListener("input", count); count(); }
 
-      <div class="row">
-        <div>
-          <label for="primary_language">Primary language</label>
-          <input id="primary_language" name="primary_language" maxlength="50"
-                 value="{{ form.primary_language or '' }}" />
-        </div>
-        <div>
-          <label for="travel_style">Travel style</label>
-          <select id="travel_style" name="travel_style">
-            <option value="">Not specified</option>
-            {% for s in travel_styles %}
-              <option value="{{ s }}" {{ "selected" if form.travel_style == s }}>
-                {{ s.capitalize() }}
-              </option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
+    var picked = document.querySelector("[data-picked]");
+    document.querySelectorAll('input[name="interest_ids"]').forEach(function (c) {
+      c.addEventListener("change", function () {
+        if (picked) picked.textContent = document.querySelectorAll('input[name="interest_ids"]:checked').length;
+      });
+    });
 
-      <label>Interests <small>(used to match you with travel buddies & destinations)</small></label>
-      {% if all_interests %}
-        <div class="interests-grid">
-          {% for item in all_interests %}
-            <label class="interest-pill">
-              <input type="checkbox" name="interest_ids" value="{{ item.interest_id }}"
-                     {{ "checked" if item.interest_id in selected_interest_ids }}>
-              <span>{{ item.name }}</span>
-            </label>
-          {% endfor %}
-        </div>
-      {% else %}
-        <p><small>No interests configured in the database yet.</small></p>
-      {% endif %}
-
-      <label for="bio">Bio <small>(max 500 characters)</small></label>
-      <textarea id="bio" name="bio" maxlength="500">{{ form.bio or '' }}</textarea>
-
-      <label for="profile_photo_url">Profile photo URL</label>
-      <input id="profile_photo_url" type="url" name="profile_photo_url" maxlength="255"
-             placeholder="https://..." value="{{ form.profile_photo_url or '' }}" />
-
-      <div class="actions">
-        <button type="submit">Save changes</button>
-        <a href="{{ url_for('profile.profile', user_id=session['user_id']) }}">Cancel</a>
-      </div>
-    </form>
+    var url = document.getElementById("profile_photo_url"), frame = document.querySelector("[data-photo-preview]");
+    function showPhoto() {
+      if (!frame) return;
+      var img = frame.querySelector("img"), v = url.value.trim();
+      if (!/^https?:\/\//.test(v)) { if (img) img.remove(); return; }
+      if (!img) { img = document.createElement("img"); img.alt = ""; img.referrerPolicy = "no-referrer"; frame.prepend(img); }
+      img.onerror = function () { img.remove(); };
+      if (img.getAttribute("src") !== v) img.src = v;
+    }
+    if (url) { url.addEventListener("change", showPhoto); showPhoto(); }
+  })();
+</script>
 {% endblock %}

@@ -1,190 +1,193 @@
 {% extends "base.html" %}
 {% block title %}{{ user.first_name }} {{ user.last_name }} — Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; margin-bottom: 1.5rem; }
-  th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
-  .muted { color: #6b7280; font-size: 0.88rem; }
-  .badge-overlap { color: #166534; font-size: 0.85rem; font-weight: 600; }
-  .profile-header { display: flex; gap: 1.1rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem; }
-  .profile-header h1 { margin: 0; }
-  .profile-avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 1px solid #d1d5db; background: #f3f4f6; flex-shrink: 0; }
-  .avatar-fallback { width: 72px; height: 72px; border-radius: 50%; border: 1px solid #d1d5db; background: #eff6ff; color: #1e3a8a; font-weight: 700; font-size: 1.35rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; user-select: none; }
-  .profile-actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0 1rem; }
-  .btn-link { display: inline-block; padding: 0.35rem 0.75rem; border: 1px solid #d1d5db; border-radius: 6px; text-decoration: none; color: #111827; background: #f9fafb; font-size: 0.9rem; }
-  .btn-link:hover { background: #f3f4f6; }
-  .profile-meta { display: flex; gap: 0.6rem 1.5rem; flex-wrap: wrap; margin: 0.75rem 0; padding: 0.75rem 1rem; border: 1px solid #e5e7eb; border-radius: 8px; background: #fafafa; font-size: 0.92rem; }
-  .tag-row { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.75rem 0 1.25rem; align-items: center; }
-  .tag { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 999px; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
-  .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
-{% endblock %}
+{% set full_name = user.first_name ~ " " ~ user.last_name %}
+{% set initials = ((user.first_name or '')[:1] ~ (user.last_name or '')[:1])|upper %}
+{% set has_photo = user.profile_photo_url and user.profile_photo_url.startswith(('http://', 'https://')) %}
+{% set viewer = session.get("user_id") %}
 
-{% block content %}
-  <div class="profile-header">
-    {% set initials = ((user.first_name or '')[:1] ~ (user.last_name or '')[:1])|upper %}
-    {% if user.profile_photo_url and (user.profile_photo_url.startswith('http://') or user.profile_photo_url.startswith('https://')) %}
-      <img class="profile-avatar"
-           src="{{ user.profile_photo_url }}"
-           alt="{{ user.first_name }} {{ user.last_name }}"
-           referrerpolicy="no-referrer"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-      <div class="avatar-fallback" style="display: none;" aria-hidden="true">{{ initials }}</div>
-    {% else %}
-      <div class="avatar-fallback" aria-hidden="true">{{ initials }}</div>
-    {% endif %}
-    <div>
-      <h1>{{ user.first_name }} {{ user.last_name }}</h1>
-      {% if user.review_count > 0 %}
-        <div class="muted">★ {{ user.avg_rating }} / 5 ({{ user.review_count }} review{{ "s" if user.review_count != 1 }})</div>
-      {% endif %}
-    </div>
-  </div>
+{% macro dmy(d) %}{{ d.strftime("%d/%m/%Y") }}{% endmacro %}
 
-  {% if is_own_profile %}
-    <div class="profile-actions">
-      <a class="btn-link" href="{{ url_for('trips.my_trips') }}">My Trips &amp; Matches</a>
-      <a class="btn-link" href="{{ url_for('profile.profile_settings') }}">Edit Profile &amp; Interests</a>
-    </div>
+{% macro avatar(cls) %}
+  {% if has_photo %}
+    <img class="{{ cls }}" src="{{ user.profile_photo_url }}" alt="{{ full_name }}" referrerpolicy="no-referrer"
+         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+    <div class="{{ cls }} pf-initials" style="display: none;" aria-hidden="true">{{ initials }}</div>
+  {% else %}
+    <div class="{{ cls }} pf-initials" aria-hidden="true">{{ initials }}</div>
   {% endif %}
+{% endmacro %}
 
-  {% if user.bio %}<p>{{ user.bio }}</p>{% endif %}
+{% macro stars(value, count) -%}
+  {% if count > 0 %}
+    <span class="pf-rating">
+      <span class="stars" role="img" aria-label="{{ value }} out of 5 stars">
+        <span class="stars-base">★★★★★</span>
+        <span class="stars-fill" style="width: {{ (value / 5 * 100)|round(1) }}%">★★★★★</span>
+      </span>
+      <span>{{ value }} <span class="muted">({{ count }} review{{ "s" if count != 1 }})</span></span>
+    </span>
+  {% else %}<span class="muted">No reviews yet</span>{% endif %}
+{%- endmacro %}
 
+{% macro facts(cls) %}
   {% if user.travel_style or user.primary_language or user.gender or user.birth_date %}
-    <div class="profile-meta">
-      {% if user.travel_style %}
-        <div><strong>Travel style:</strong> {{ user.travel_style|capitalize }}</div>
-      {% endif %}
-      {% if user.primary_language %}
-        <div><strong>Primary language:</strong> {{ user.primary_language }}</div>
-      {% endif %}
-      {% if user.gender %}
-        <div><strong>Gender:</strong> {{ user.gender.replace("_", " ").capitalize() }}</div>
-      {% endif %}
-      {% if user.birth_date %}
-        <div><strong>Birth date:</strong> {{ user.birth_date }}{% if age is not none %} ({{ age }} years old){% endif %}</div>
-      {% endif %}
-    </div>
+    <dl class="{{ cls }}">
+      {% if user.travel_style %}<div><dt>Travel style</dt><dd>{{ user.travel_style|capitalize }}</dd></div>{% endif %}
+      {% if user.primary_language %}<div><dt>Language</dt><dd>{{ user.primary_language }}</dd></div>{% endif %}
+      {% if user.gender %}<div><dt>Gender</dt><dd>{{ user.gender.replace("_", " ").capitalize() }}</dd></div>{% endif %}
+      {% if user.birth_date %}<div><dt>Age</dt><dd>{% if age is not none %}{{ age }}{% else %}{{ dmy(user.birth_date) }}{% endif %}</dd></div>{% endif %}
+    </dl>
   {% endif %}
+{% endmacro %}
 
+{% macro interest_tags(cls="") %}
   {% if interests %}
-    <div class="tag-row">
-      <strong>Interests:</strong>
-      {% for interest in interests %}
-        <span class="tag">{{ interest }}</span>
-      {% endfor %}
+    <div class="ds-tags {{ cls }}"><span class="ds-tags-label">Interests</span>
+      {% for i in interests %}<span class="ds-tag">{{ i }}</span>{% endfor %}
     </div>
   {% endif %}
+{% endmacro %}
 
-  <div class="section-head">
-    <h2>Upcoming Trips ({{ upcoming_trips|length }})</h2>
+{% macro own_actions(cls="") %}
+  {% if is_own_profile %}
+    <div class="pf-actions {{ cls }}">
+      <a class="pf-btn" href="{{ url_for('profile.profile_settings') }}">Edit profile &amp; interests</a>
+      <a class="pf-btn pf-btn--ghost" href="{{ url_for('trips.my_trips') }}">My Trips &amp; matches</a>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro trip_action(t) %}
+  {% set match = not is_own_profile and t.overlap_days > 0 %}
+  <span class="pf-trip-actions">
+    <a class="ds-action{{ ' is-match' if match }}" href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">{{ "View & match" if match else "Details" }}</a>
     {% if is_own_profile %}
-      <a href="{{ url_for('trips.my_trips') }}">View all My Trips &amp; Matches to</a>
+      <form method="POST" action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}">
+        <button type="submit" class="tt-delete">Delete</button>
+      </form>
     {% endif %}
+  </span>
+{% endmacro %}
+
+{% macro trips_head() %}
+  <div class="section-head pf-section-head">
+    <h2 class="ds-heading">Upcoming trips <span class="ds-count">{{ upcoming_trips|length }}</span></h2>
+    {% if is_own_profile %}<a href="{{ url_for('trips.my_trips') }}">View all in My Trips</a>{% endif %}
   </div>
-  {% if upcoming_trips %}
-    <table>
-      <thead>
-        <tr>
-          <th>Destination</th>
-          <th>Dates</th>
-          <th>Style</th>
-          {% if is_own_profile %}<th>Visibility</th>{% endif %}
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for t in upcoming_trips %}
-        <tr>
-          <td>
-            <a href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">
-              {{ t.city }}, {{ t.country_name }}
-            </a>
-            {% if not is_own_profile and t.overlap_days > 0 %}
-              <div class="badge-overlap">Overlaps {{ t.overlap_days }} day{{ "s" if t.overlap_days != 1 }}</div>
-            {% endif %}
-          </td>
-          <td>{{ t.start_date }} to {{ t.end_date }}</td>
-          <td>{{ (t.travel_style or "")|capitalize }}</td>
-          {% if is_own_profile %}
-            <td>{{ t.visibility|capitalize }}</td>
-          {% endif %}
-          <td>
-            <a href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">
-              {{ "View & Match" if not is_own_profile and t.overlap_days > 0 else "Details" }}
-            </a>
-            {% if is_own_profile %}
-              -
-              <form method="POST" action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}" style="display:inline">
-                <button type="submit">Delete</button>
-              </form>
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  {% else %}
-    <p class="muted">
-      No upcoming trips.
-      {% if is_own_profile %}<a href="{{ url_for('trips.index') }}">Plan a trip</a>.{% endif %}
-    </p>
-  {% endif %}
+{% endmacro %}
 
-  {% if past_trips %}
-    <h2>Past Trips ({{ past_trips|length }})</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>Destination</th>
-          <th>Dates</th>
-          <th>Style</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for t in past_trips %}
-        <tr>
-          <td>
-            <a href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">
-              {{ t.city }}, {{ t.country_name }}
-            </a>
-          </td>
-          <td>{{ t.start_date }} to {{ t.end_date }}</td>
-          <td>{{ (t.travel_style or "")|capitalize }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  {% endif %}
+{% macro no_trips() %}
+  <p class="hint">No upcoming trips.{% if is_own_profile %} <a href="{{ url_for('trips.index') }}">Plan a trip</a>.{% endif %}</p>
+{% endmacro %}
 
-  <h2>Reviews</h2>
+{# ---- Trips: small boarding passes ---- #}
+{% macro trips_passes(items, past=false) %}
+  <ul class="pf-passes">
+    {% for t in items %}
+      {% set left = (t.start_date - t.start_date.today()).days %}
+      <li class="pf-pass{{ ' is-past' if past }}">
+        <div class="pf-pass-main">
+          <a class="pf-pass-city" href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">{{ t.city }}</a>
+          <span class="muted">{{ t.country_name }}</span>
+          <div class="pf-pass-line">
+            <b>{{ dmy(t.start_date) }} – {{ dmy(t.end_date) }}</b>
+            <span class="muted">{{ (t.travel_style or "")|capitalize }}{% if is_own_profile and not past %} · {{ t.visibility|capitalize }}{% endif %}</span>
+          </div>
+          {% if not past and not is_own_profile and t.overlap_days > 0 %}<span class="rec-status is-soon">{{ t.overlap_days }} day{{ "s" if t.overlap_days != 1 }} together</span>{% endif %}
+          {% if not past %}<div class="pf-pass-actions">{{ trip_action(t) }}</div>{% endif %}
+        </div>
+        <div class="pf-pass-stub">
+          {% if past %}<span>Past</span>{% else %}<b>{{ left }}</b><span>day{{ "s" if left != 1 }} to go</span>{% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
+{# ---- Reviews ---- #}
+{% macro review_summary() %}
   {% if user.review_count > 0 %}
-    <p>Average rating: <strong>{{ user.avg_rating }}</strong> / 5 ({{ user.review_count }} reviews)</p>
-    <table>
-      <tr><th>From</th><th>Rating</th><th>Comment</th><th>Date</th></tr>
-      {% for r in reviews %}
-      <tr>
-        <td><a href="{{ url_for('profile.profile', user_id=r.reviewer_id) }}">{{ r.reviewer_name }}</a></td>
-        <td>{{ r.rating }}</td>
-        <td>{{ r.comment or "" }}</td>
-        <td>{{ r.created_at.strftime("%Y-%m-%d") }}</td>
-      </tr>
-      {% endfor %}
-    </table>
-  {% else %}
-    <p>No reviews yet.</p>
-  {% endif %}
-
-  {% if session.get("user_id") and session["user_id"] != user.user_id %}
-    <h2>Write a review</h2>
-    <form method="POST" action="{{ url_for('profile.add_review', user_id=user.user_id) }}">
-      <select name="rating" required>
-        <option value="">Rating</option>
+    <div class="pf-summary">
+      <div class="pf-summary-score">
+        <b>{{ user.avg_rating }}</b>
+        <span class="stars" role="img" aria-label="{{ user.avg_rating }} out of 5 stars"><span class="stars-base">★★★★★</span><span class="stars-fill" style="width: {{ (user.avg_rating / 5 * 100)|round(1) }}%">★★★★★</span></span>
+        <span class="muted">{{ user.review_count }} review{{ "s" if user.review_count != 1 }}</span>
+      </div>
+      <ol class="pf-bars" aria-label="Ratings">
         {% for n in range(5, 0, -1) %}
-          <option value="{{ n }}">{{ n }}</option>
+          {% set c = reviews|selectattr("rating", "equalto", n)|list|length %}
+          <li><span>{{ n }} ★</span><span class="pf-bar"><span style="width: {{ (c / reviews|length * 100)|round(1) }}%"></span></span><span class="muted">{{ c }}</span></li>
         {% endfor %}
-      </select>
-      <textarea name="comment" maxlength="1000" placeholder="Comment (optional)"></textarea>
+      </ol>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro review_cards() %}
+  {% if reviews %}
+    <ul class="pf-reviews">
+      {% for r in reviews %}
+        <li class="pf-review">
+          <div class="pf-review-head">
+            <span class="stars" role="img" aria-label="{{ r.rating }} out of 5 stars"><span class="stars-base">★★★★★</span><span class="stars-fill" style="width: {{ r.rating * 20 }}%">★★★★★</span></span>
+            <a class="bt-name" href="{{ url_for('profile.profile', user_id=r.reviewer_id) }}">{{ r.reviewer_name }}</a>
+            <span class="muted">{{ dmy(r.created_at) }}</span>
+          </div>
+          {% if r.comment %}<p>{{ r.comment }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}<p class="hint">No reviews yet.</p>{% endif %}
+{% endmacro %}
+
+{# ---- Write a review: star picker (radio buttons, same "rating" value 1–5) ---- #}
+{% macro review_form() %}
+  {% if viewer and viewer != user.user_id %}
+    <form class="pf-write" method="POST" action="{{ url_for('profile.add_review', user_id=user.user_id) }}">
+      <h2>Write a review</h2>
+      <p class="pf-rule">You can only review travelers you have completed at least one trip with (an accepted match, after both trips ended).</p>
+      <fieldset class="pf-stars-input">
+        <legend>Your rating</legend>
+        <div class="pf-stars-row">
+        {% for n in range(5, 0, -1) %}
+          <input type="radio" id="rate{{ n }}" name="rating" value="{{ n }}" required>
+          <label for="rate{{ n }}" title="{{ n }} star{{ 's' if n != 1 }}">★<span class="visually-hidden">{{ n }} star{{ "s" if n != 1 }}</span></label>
+        {% endfor %}
+        </div>
+      </fieldset>
+      <label for="comment" class="pf-comment-label">Comment <span class="muted">(optional)</span></label>
+      <textarea id="comment" name="comment" maxlength="1000" rows="3" placeholder="How was travelling with {{ user.first_name }}?"></textarea>
       <button type="submit">Send review</button>
     </form>
   {% endif %}
+{% endmacro %}
+
+{% block content %}
+
+{# Passport-style header #}
+  <section class="pf-passport" aria-labelledby="pf-name">
+    <div class="pf-passport-top"><span>Travel Buddy</span><span>Traveler profile</span></div>
+    <div class="pf-passport-body">
+      {{ avatar("pf-photo") }}
+      <div class="pf-passport-info">
+        <h1 id="pf-name">{{ full_name }}</h1>
+        {{ stars(user.avg_rating, user.review_count) }}
+        {{ facts("pf-facts") }}
+        {{ interest_tags() }}
+      </div>
+    </div>
+    {% if user.bio %}<p class="pf-bio">{{ user.bio }}</p>{% endif %}
+    {{ own_actions("pf-actions--in") }}
+  </section>
+
+  {{ trips_head() }}
+  {% if upcoming_trips %}{{ trips_passes(upcoming_trips) }}{% else %}{{ no_trips() }}{% endif %}
+  {% if past_trips %}<h2 class="ds-heading">Past trips <span class="ds-count">{{ past_trips|length }}</span></h2>{{ trips_passes(past_trips, true) }}{% endif %}
+
+  <h2>Reviews</h2>
+  {{ review_summary() }}
+  {{ review_cards() }}
+  {{ review_form() }}
+
 {% endblock %}
