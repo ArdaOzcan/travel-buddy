@@ -1,41 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Messages · Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-  th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; vertical-align: top; }
-  .unread { display: inline-block; min-width: 1.4rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: #2563eb; color: #fff; font-size: 0.8rem; text-align: center; }
-  .muted { color: #6b7280; font-size: 0.85rem; }
-  .preview { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-{% endblock %}
-
 {% block content %}
   <h1>Messages</h1>
   <p class="muted">You can chat with travellers whose match request was accepted.</p>
 
   {% if chats %}
-    <table>
-      <tr>
-        <th>Traveller</th><th>Destination</th><th>Last message</th><th>Unread</th><th></th>
-      </tr>
+    <ul class="inbox">
       {% for c in chats %}
-      <tr>
-        <td><a href="{{ url_for('profile.profile', user_id=c.other_user_id) }}">{{ c.other_name }}</a></td>
-        <td>{{ c.city }}, {{ c.country }}</td>
-        <td>
-          {% if c.last_content %}
-            <div class="preview">{% if c.last_is_mine %}You: {% endif %}{{ c.last_content }}</div>
-            <div class="muted">{{ c.last_sent_at.strftime("%Y-%m-%d %H:%M") }}</div>
-          {% else %}
-            <span class="muted">No messages yet</span>
-          {% endif %}
-        </td>
-        <td>{% if c.unread %}<span class="unread">{{ c.unread }}</span>{% endif %}</td>
-        <td><a href="{{ url_for('messages.conversation', match_id=c.match_id) }}">Open chat</a></td>
-      </tr>
+        {% set parts = c.other_name.split() %}
+        <li class="ib-row {{ 'has-unread' if c.unread }}">
+          <span class="lb-avatar" aria-hidden="true">{{ parts[0][:1] }}{{ parts[-1][:1] if parts|length > 1 }}</span>
+          <div class="ib-main">
+            <p class="ib-top">
+              <a class="ib-name" href="{{ url_for('profile.profile', user_id=c.other_user_id) }}">{{ c.other_name }}</a>
+              <span class="ib-place">{{ c.city }}, {{ c.country }}</span>
+            </p>
+            {% if c.last_content %}
+              <p class="ib-preview">{% if c.last_is_mine %}<span class="ib-you">You:</span> {% endif %}{{ c.last_content }}</p>
+            {% else %}
+              <p class="ib-preview muted">No messages yet</p>
+            {% endif %}
+          </div>
+          <div class="ib-side">
+            {% if c.last_content %}<span class="ib-time">{{ c.last_sent_at.strftime("%d %b, %H:%M") }}</span>{% endif %}
+            {% if c.unread %}<span class="unread" aria-label="{{ c.unread }} unread">{{ c.unread }}</span>{% endif %}
+          </div>
+          <a class="ac-btn ib-open" href="{{ url_for('messages.conversation', match_id=c.match_id) }}">Open chat</a>
+        </li>
       {% endfor %}
-    </table>
+    </ul>
   {% else %}
-    <p>No conversations yet. Accept a match request or get one accepted to start chatting.</p>
+    <p class="hint">No conversations yet. Accept a match request or get one accepted to start chatting.</p>
   {% endif %}
 {% endblock %}

@@ -54,7 +54,7 @@
             </a>
             <a href="{{ url_for('profile.profile', user_id=session['user_id']) }}"
                {% if ep == "profile.profile" and request.view_args and request.view_args.get("user_id") == session["user_id"] %}aria-current="page"{% endif %}>
-              {{ session.get("first_name", "Profile") }}
+              My profile
             </a>
             <form method="POST" action="{{ url_for('auth.logout') }}">
               <button type="submit">Log out</button>
