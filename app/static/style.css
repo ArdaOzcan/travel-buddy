@@ -1105,6 +1105,7 @@ body {
 .page .pf-write h2 { margin: 0 0 0.25rem; }
 .page .pf-write textarea { width: 100%; padding: 0.6rem 0.7rem; font-size: 1rem; }
 .page .pf-write button { height: 2.5rem; padding: 0 1.2rem; font-size: 1rem; margin-top: 0.3rem; }
+.pf-write-actions { display: flex; gap: 0.6rem; }
 .page .pf-summary-score .stars { font-size: 1.3rem; }
 .pf-stars-input { border: 0; padding: 0; margin: 0; }
 .pf-stars-input legend { padding: 0; font-weight: 600; margin-bottom: 0.2rem; }
