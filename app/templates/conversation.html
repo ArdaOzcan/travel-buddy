@@ -35,6 +35,11 @@
                   onsubmit="return confirm('Unsend this message? It will be removed for both of you.');">
               <button type="submit">Unsend</button>
             </form>
+          {% else %}
+            <form class="unsend report-msg" method="GET" action="{{ url_for('reports.new_report', user_id=other.user_id) }}">
+              <input type="hidden" name="message_id" value="{{ m.message_id }}">
+              <button type="submit">Report</button>
+            </form>
           {% endif %}
         </div>
       </div>

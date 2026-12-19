@@ -1268,3 +1268,16 @@ body {
 .gc-av { flex: 0 0 auto; width: 2rem; height: 2rem; font-size: 0.75rem; }
 .gc-av.is-hidden { visibility: hidden; }
 .page form.send button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Reports (report form, My reports) */
+.rp-form { max-width: 720px; display: flex; flex-direction: column; gap: 0.9rem; }
+.page .rp-form h1 { margin: 0; }
+.page .rp-form p { margin: 0; }
+.page .rp-form .st-actions { margin-top: 0.3rem; }
+.rp-quote { padding: 0.6rem 0.8rem; border-left: 3px solid var(--line-strong); background: var(--surface); border-radius: var(--radius-sm); }
+.page .rp-quote p { margin: 0.2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-quote--small { margin-top: 0.4rem; font-size: 0.9rem; }
+.page .badge-open      { background: #FDF1CC; color: #7A5300; }
+.page .badge-resolved  { background: #DCF3E3; color: #1D6B3A; }
+.page .badge-dismissed { background: #EDEFF2; color: #4B5563; }
+.page form.report-msg button { color: var(--muted); }
