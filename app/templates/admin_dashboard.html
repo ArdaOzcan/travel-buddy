@@ -1,22 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Admin · Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; }
-  .card { border: 1px solid #ddd; border-radius: 8px; padding: 0.75rem 1rem; }
-  .card .n { font-size: 1.6rem; font-weight: 700; }
-{% endblock %}
-
 {% block content %}
   {% set active = 'dashboard' %}{% include "admin_nav.html" %}
   <h1>Admin overview</h1>
-  <div class="cards">
-    <div class="card"><div class="n">{{ stats.countries }}</div><a href="{{ url_for('admin.countries') }}">Countries</a></div>
-    <div class="card"><div class="n">{{ stats.destinations }}</div><a href="{{ url_for('admin.destinations') }}">Destinations</a></div>
-    <div class="card"><div class="n">{{ stats.interests }}</div><a href="{{ url_for('admin.interests') }}">Interests</a></div>
-    <div class="card"><div class="n">{{ stats.users }}</div><a href="{{ url_for('admin.users') }}">Users</a></div>
-    <div class="card"><div class="n">{{ stats.admins }}</div><a href="{{ url_for('admin.users', role='admin') }}">Admins</a></div>
-    <div class="card"><div class="n">{{ stats.suspended }}</div><a href="{{ url_for('admin.users', status='suspended') }}">Suspended users</a></div>
-    <div class="card"><div class="n">{{ stats.open_reports }}</div><span>Open reports</span></div>
-  </div>
+
+  {% set cards = [
+      ("Countries", stats.countries, url_for('admin.countries')),
+      ("Destinations", stats.destinations, url_for('admin.destinations')),
+      ("Interests", stats.interests, url_for('admin.interests')),
+      ("Users", stats.users, url_for('admin.users')),
+      ("Admins", stats.admins, url_for('admin.users', role='admin')),
+      ("Suspended users", stats.suspended, url_for('admin.users', status='suspended')),
+  ] %}
+
+  {# Open reports first: it is the number that asks for action #}
+  <a class="ad-alert{{ ' is-clear' if not stats.open_reports }}" href="{{ url_for('admin.users') }}">
+    <b>{{ stats.open_reports }}</b>
+    <span>open report{{ "s" if stats.open_reports != 1 }}<small>{{ "Users with open reports are listed first on the Users page" if stats.open_reports else "Nothing to review" }}</small></span>
+  </a>
+
+  <ul class="ad-stats">
+    {% for label, n, href in cards %}
+      <li><a href="{{ href }}"><span>{{ label }}</span><b>{{ "{:,}".format(n) }}</b></a></li>
+    {% endfor %}
+  </ul>
 {% endblock %}

@@ -11,7 +11,7 @@
     <input name="iso2_code" placeholder="ISO2 (e.g. FR)" maxlength="2" size="8" required>
     <input name="iso3_code" placeholder="ISO3 (e.g. FRA)" maxlength="3" size="8" required>
     <input type="hidden" name="q" value="{{ q }}">
-    <button type="submit">Add</button>
+    <button type="submit" class="ad-add">Add</button>
   </form>
 
   <form class="search" method="GET" action="{{ url_for('admin.countries') }}">
@@ -20,6 +20,7 @@
     {% if q %}<a href="{{ url_for('admin.countries') }}">Clear</a>{% endif %}
   </form>
 
+  <div class="table-wrap ad-table-wrap">
   <table class="admin">
     <tr><th>Name</th><th>ISO2</th><th>ISO3</th><th>Destinations</th><th></th></tr>
     {% for c in countries %}
@@ -32,12 +33,12 @@
         <div class="row-actions">
           <form id="c{{ c.country_id }}" method="POST" action="{{ url_for('admin.update_country', country_id=c.country_id) }}">
             <input type="hidden" name="q" value="{{ q }}">
-            <button type="submit">Save</button>
+            <button type="submit" class="ad-save">Save</button>
           </form>
           <form method="POST" action="{{ url_for('admin.delete_country', country_id=c.country_id) }}"
                 onsubmit='return confirm({{ ("Delete " ~ c.name ~ "?")|tojson }});'>
             <input type="hidden" name="q" value="{{ q }}">
-            <button type="submit" {% if c.destination_count %}title="Has destinations: the database will refuse this"{% endif %}>Delete</button>
+            <button type="submit" class="ad-delete" {% if c.destination_count %}title="Has destinations: the database will refuse this"{% endif %}>Delete</button>
           </form>
         </div>
       </td>
@@ -46,4 +47,5 @@
     <tr><td colspan="5">No countries found.</td></tr>
     {% endfor %}
   </table>
+  </div>
 {% endblock %}

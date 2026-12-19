@@ -5,34 +5,35 @@
   <h1>Messages</h1>
 
   <h2>Group chats</h2>
-  <p class="muted">A trip gets a group chat when 3 or more travellers are matched on it.</p>  
+  <p class="muted">A trip gets a group chat when 3 or more travellers are matched on it.</p>
   {% if groups %}
-    <table>
-      <tr>
-        <th>Trip</th><th>Organizer</th><th>Travellers</th><th>Last message</th><th></th>
-      </tr>
-      {% for g in groups %}
-      <tr>
-        <td>
-          {{ g.city }}, {{ g.country }}
-          <div class="muted">{{ g.start_date }} to {{ g.end_date }}</div>
-        </td>
-        <td>{{ g.organizer_name }}</td>
-        <td>{{ g.members }}</td>
-        <td>
-          {% if g.last_content %}
-            <div class="preview">{% if g.last_is_mine %}You: {% endif %}{{ g.last_content }}</div>
-            <div class="muted">{{ g.last_sent_at.strftime("%Y-%m-%d %H:%M") }}</div>
-          {% else %}
-            <span class="muted">No messages yet</span>
-          {% endif %}
-        </td>
-        <td><a href="{{ url_for('group_chat.show', trip_id=g.trip_id) }}">Open group chat</a></td>
-      </tr>
-      {% endfor %}
-    </table>
+      {# Same rows as the private chats, with a group badge instead of initials #}
+      <ul class="inbox gc-inbox">
+        {% for g in groups %}
+          <li class="ib-row">
+            <span class="gc-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 13.6c2.9.1 5 2.1 5 5"/></svg>
+            </span>
+            <div class="ib-main">
+              <p class="ib-top">
+                <span class="ib-name">{{ g.city }}, {{ g.country }}</span>
+                <span class="ib-place">{{ g.members }} travelers · {{ g.start_date.strftime("%d %b") }} – {{ g.end_date.strftime("%d %b %Y") }}</span>
+              </p>
+              {% if g.last_content %}
+                <p class="ib-preview">{% if g.last_is_mine %}<span class="ib-you">You:</span> {% endif %}{{ g.last_content }}</p>
+              {% else %}
+                <p class="ib-preview muted">No messages yet · organized by {{ g.organizer_name }}</p>
+              {% endif %}
+            </div>
+            <div class="ib-side">
+              {% if g.last_content %}<span class="ib-time">{{ g.last_sent_at.strftime("%d %b, %H:%M") }}</span>{% endif %}
+            </div>
+            <a class="ac-btn ib-open" href="{{ url_for('group_chat.show', trip_id=g.trip_id) }}">Open group chat</a>
+          </li>
+        {% endfor %}
+      </ul>
   {% else %}
-    <p class="muted">No group chats yet.</p>
+    <p class="hint">No group chats yet.</p>
   {% endif %}
 
   <h2>Private chats</h2>

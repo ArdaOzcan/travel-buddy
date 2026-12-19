@@ -9,10 +9,11 @@
   <form class="add" method="POST" action="{{ url_for('admin.add_interest') }}">
     <input name="name" placeholder="Name" maxlength="50" required>
     <input name="description" placeholder="Description (optional)" maxlength="255" size="50">
-    <button type="submit">Add</button>
+    <button type="submit" class="ad-add">Add</button>
   </form>
-  <p class="muted">Deleting an interest also removes it from the profiles of the users who selected it.</p>
+  <p class="muted ad-note">Deleting an interest also removes it from the profiles of the users who selected it.</p>
 
+  <div class="table-wrap ad-table-wrap">
   <table class="admin">
     <tr><th>Name</th><th>Description</th><th>Users</th><th></th></tr>
     {% for i in interests %}
@@ -23,15 +24,16 @@
       <td>
         <div class="row-actions">
           <form id="i{{ i.interest_id }}" method="POST" action="{{ url_for('admin.update_interest', interest_id=i.interest_id) }}">
-            <button type="submit">Save</button>
+            <button type="submit" class="ad-save">Save</button>
           </form>
           <form method="POST" action="{{ url_for('admin.delete_interest', interest_id=i.interest_id) }}"
                 onsubmit='return confirm({{ ("Delete " ~ i.name ~ "? It will be removed from " ~ i.user_count ~ " profiles.")|tojson }});'>
-            <button type="submit">Delete</button>
+            <button type="submit" class="ad-delete">Delete</button>
           </form>
         </div>
       </td>
     </tr>
     {% endfor %}
   </table>
+  </div>
 {% endblock %}

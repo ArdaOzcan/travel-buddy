@@ -1,0 +1,34 @@
+{# Shared layout for the 401 and 403 pages: a boarding pass that was not accepted.
+   The page shows the reason in words; the code stays in the tab title and the HTTP status.
+   The stub shows the Travel Buddy plane nose-down in the ground, with the same warning as the page. #}
+{% macro error_page(reason, title, text, status, actions) %}
+  <section class="ticket er-ticket" aria-labelledby="er-title">
+    <div class="ticket-main">
+      <p class="er-reason">{{ reason }}</p>
+      <h1 id="er-title">{{ title }}</h1>
+      <p class="er-text">{{ text }}</p>
+      <div class="er-actions">{{ actions }}</div>
+    </div>
+    <div class="ticket-stub er-stub" aria-hidden="true">
+      <span class="stub-label">Status</span>
+      <span class="stub-value">{{ status }}</span>
+      <svg class="er-crash" viewBox="0 0 220 128" width="150" height="87" focusable="false">
+        <g class="er-crash-plane" transform="translate(0 40) rotate(25 100 30)">
+          <path d="M8 6 H22 L44 24 H16 Z"/>
+          <path d="M106 38 H124 L96 56 H82 Z"/>
+          <path d="M14 22 L150 18 C176 18 196 25 196 31 C196 37 180 42 158 42 L24 42 C16 42 10 34 14 22 Z"/>
+          <path d="M18 33 H42 L30 39 H16 Z"/>
+        </g>
+        <rect class="er-crash-ground" x="0" y="101" width="220" height="27"/>
+        <line class="er-crash-line" x1="4" y1="101" x2="216" y2="101"/>
+        <path class="er-crash-crack" d="M178 101 l-8 9 l5 4 l-6 8 M196 101 l6 8 l-4 5 l7 7"/>
+        <circle class="er-crash-dust" cx="160" cy="96" r="7"/>
+        <circle class="er-crash-dust" cx="172" cy="88" r="10"/>
+        <circle class="er-crash-dust" cx="186" cy="82" r="8"/>
+        <circle class="er-crash-dust" cx="203" cy="88" r="10"/>
+        <circle class="er-crash-dust" cx="214" cy="97" r="6"/>
+      </svg>
+      <span class="er-warning">{{ reason }}</span>
+    </div>
+  </section>
+{% endmacro %}

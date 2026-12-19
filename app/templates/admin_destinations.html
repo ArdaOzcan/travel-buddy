@@ -15,7 +15,7 @@
     <input name="region" placeholder="Region (optional)" maxlength="100">
     <input name="latitude" placeholder="Latitude" size="9" required>
     <input name="longitude" placeholder="Longitude" size="9" required>
-    <button type="submit">Add</button>
+    <button type="submit" class="ad-add">Add</button>
   </form>
 
   <form class="search" method="GET" action="{{ url_for('admin.destinations') }}">
@@ -28,8 +28,9 @@
     </select>
     <button type="submit">Search</button>
   </form>
-  <p class="muted">Showing at most {{ limit }} rows. A city that is used by trips or activities cannot be deleted.</p>
+  <p class="muted ad-note">Showing at most {{ limit }} rows. A city that is used by trips or activities cannot be deleted.</p>
 
+  <div class="table-wrap ad-table-wrap">
   <table class="admin">
     <tr><th>City</th><th>Region</th><th>Country</th><th>Lat</th><th>Lng</th><th>Trips</th><th>Activities</th><th></th></tr>
     {% for d in destinations %}
@@ -45,12 +46,12 @@
         <div class="row-actions">
           <form id="d{{ d.destination_id }}" method="POST" action="{{ url_for('admin.update_destination', destination_id=d.destination_id) }}">
             <input type="hidden" name="q" value="{{ q }}">
-            <button type="submit">Save</button>
+            <button type="submit" class="ad-save">Save</button>
           </form>
           <form method="POST" action="{{ url_for('admin.delete_destination', destination_id=d.destination_id) }}"
                 onsubmit='return confirm({{ ("Delete " ~ d.name ~ "?")|tojson }});'>
             <input type="hidden" name="q" value="{{ q }}">
-            <button type="submit">Delete</button>
+            <button type="submit" class="ad-delete">Delete</button>
           </form>
         </div>
       </td>
@@ -59,4 +60,5 @@
     <tr><td colspan="8">No destinations found.</td></tr>
     {% endfor %}
   </table>
+  </div>
 {% endblock %}

@@ -1,15 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Shared Activities — Travel Buddy  <script>
-    // Edit windows: open from the Edit button; close with ×, Esc or a click outside.
-    document.querySelectorAll("[data-open-dialog]").forEach(function (btn) {
-      var dlg = document.getElementById(btn.dataset.openDialog);
-      btn.addEventListener("click", function () { dlg.showModal(); });
-      dlg.querySelector("[data-close-dialog]").addEventListener("click", function () { dlg.close(); });
-      dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
-      dlg.addEventListener("close", function () { btn.focus(); });
-    });
-  </script>
-{% endblock %}
+{% block title %}Shared Activities — Travel Buddy{% endblock %}
 
 {% block content %}
   <div class="page-head">
@@ -227,5 +217,29 @@
       dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
       dlg.addEventListener("close", function () { btn.focus(); });
     });
+
+    // Dates: the browser stops a past start time and an end time before the start
+    // (with its own message, like the trip form on the home page), so the form is not sent
+    // and nothing typed is lost. The server still checks everything as before.
+    (function () {
+      function pad(n) { return String(n).padStart(2, "0"); }
+      function nowLocal() {
+        var d = new Date();
+        return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+      }
+      document.querySelectorAll('input[type="datetime-local"][name="start_time"]').forEach(function (start) {
+        var end = start.form.querySelector('input[name="end_time"]');
+        var now = nowLocal();
+        // In an edit window, an activity that already started keeps its time: no minimum then.
+        if (!start.value || start.value >= now) start.min = now;
+        function syncEnd() {
+          if (!end) return;
+          end.min = start.value || start.min || "";
+          if (end.value && start.value && end.value < start.value) end.value = start.value;
+        }
+        start.addEventListener("change", syncEnd);
+        syncEnd();
+      });
+    })();
   </script>
 {% endblock %}
