@@ -20,6 +20,14 @@
       >
     </h3>
 
+    {% if group_size %}
+    <p>
+      <a class="btn-link" href="{{ url_for('group_chat.show', trip_id=trip_id) }}">
+        Group chat ({{ group_size }} travelers)
+      </a>
+    </p>
+    {% endif %}    
+
     {% if is_own_trip %}
     <p><em>This is your trip.</em></p>
     {% elif overlaps %}

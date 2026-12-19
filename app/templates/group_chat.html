@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Group chat · {{ trip.city }} · Travel Buddy{% endblock %}
+
+{% block extra_css %}
+  .members { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 1rem; padding: 0; list-style: none; }
+  .members li { padding: 0.25rem 0.6rem; border: 1px solid #ddd; border-radius: 999px; font-size: 0.9rem; }
+  .chat { display: flex; flex-direction: column; gap: 0.5rem; margin: 1rem 0; }
+  .bubble { max-width: 75%; padding: 0.5rem 0.75rem; border-radius: 10px; background: #eff6ff; border: 1px solid #dbeafe; }
+  .bubble.mine { align-self: flex-end; background: #dbeafe; }
+  .bubble .meta { font-size: 0.75rem; color: #6b7280; margin-bottom: 0.2rem; }
+  .bubble .text { white-space: pre-wrap; word-wrap: break-word; }
+  .muted { color: #6b7280; font-size: 0.9rem; }
+  form.send { display: flex; gap: 0.5rem; margin-top: 1rem; }
+  form.send textarea { flex: 1; padding: 0.5rem; font: inherit; min-height: 3rem; }
+  form.send button { padding: 0.5rem 1rem; }
+  form.send button:disabled { opacity: 0.5; cursor: not-allowed; }
+{% endblock %}
+
+{% block content %}
+  <p><a href="{{ url_for('trips.get_trip', trip_id=trip.trip_id) }}">← Back to the trip</a></p>
+  <h1>Group chat: {{ trip.city }}, {{ trip.country }}</h1>
+  <p class="muted">Trip {{ trip.start_date }} to {{ trip.end_date }} · {{ members|length }} members</p>
+
+  <ul class="members">
+    {% for m in members %}
+      <li>
+        <a href="{{ url_for('profile.profile', user_id=m.user_id) }}">{{ m.name }}</a>
+        {% if m.is_owner %}(organizer){% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+
+  <div class="chat">
+    {% for m in chat %}
+      <div class="bubble {{ 'mine' if m.sender_id == session['user_id'] }}">
+        <div class="meta">
+          {{ "You" if m.sender_id == session['user_id'] else m.sender_name }} ·
+          {{ m.sent_at.strftime("%Y-%m-%d %H:%M") }}
+        </div>
+        <div class="text">{{ m.content }}</div>
+      </div>
+    {% else %}
+      <p class="muted">No messages yet. Say hello to the group!</p>
+    {% endfor %}
+  </div>
+
+  <form class="send" id="bottom" method="POST" action="{{ url_for('group_chat.send', trip_id=trip.trip_id) }}">
+    <textarea name="content" maxlength="{{ max_length }}" placeholder="Write a message to the group..." required></textarea>
+    <button type="submit" id="send-btn" disabled>Send</button>
+  </form>
+  <script>
+    const box = document.querySelector("form.send textarea");
+    const btn = document.getElementById("send-btn");
+
+    function updateButton() {
+      btn.disabled = box.value.trim() === "";   //sadece boşluk varsa da kapalı
+    }
+
+    box.addEventListener("input", updateButton); //her tuşta tekrar kontrol et
+    updateButton();                              // sayfa açılınca bir kez çalıştır
+  </script>
+{% endblock %}
