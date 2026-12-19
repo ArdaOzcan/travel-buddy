@@ -1,62 +1,85 @@
 {% extends "base.html" %}
 {% block title %}Group chat · {{ trip.city }} · Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  .members { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 1rem; padding: 0; list-style: none; }
-  .members li { padding: 0.25rem 0.6rem; border: 1px solid #ddd; border-radius: 999px; font-size: 0.9rem; }
-  .chat { display: flex; flex-direction: column; gap: 0.5rem; margin: 1rem 0; }
-  .bubble { max-width: 75%; padding: 0.5rem 0.75rem; border-radius: 10px; background: #eff6ff; border: 1px solid #dbeafe; }
-  .bubble.mine { align-self: flex-end; background: #dbeafe; }
-  .bubble .meta { font-size: 0.75rem; color: #6b7280; margin-bottom: 0.2rem; }
-  .bubble .text { white-space: pre-wrap; word-wrap: break-word; }
-  .muted { color: #6b7280; font-size: 0.9rem; }
-  form.send { display: flex; gap: 0.5rem; margin-top: 1rem; }
-  form.send textarea { flex: 1; padding: 0.5rem; font: inherit; min-height: 3rem; }
-  form.send button { padding: 0.5rem 1rem; }
-  form.send button:disabled { opacity: 0.5; cursor: not-allowed; }
-{% endblock %}
+{% macro initials(name) %}{% set p = name.split() %}{{ p[0][:1] }}{{ p[-1][:1] if p|length > 1 }}{% endmacro %}
 
-{% block content %}
-  <p><a href="{{ url_for('trips.get_trip', trip_id=trip.trip_id) }}">← Back to the trip</a></p>
-  <h1>Group chat: {{ trip.city }}, {{ trip.country }}</h1>
-  <p class="muted">Trip {{ trip.start_date }} to {{ trip.end_date }} · {{ members|length }} members</p>
+{% macro chat_list() %}
+  <div class="chat gc-chat">
+    {% set ns = namespace(day=none, prev=none) %}
+    {% for m in chat %}
+      {% if m.sent_at.date() != ns.day %}
+        {% set ns.day = m.sent_at.date() %}{% set ns.prev = none %}
+        <p class="chat-day"><span>{{ m.sent_at.strftime("%A, %d %B %Y") }}</span></p>
+      {% endif %}
+      {% set mine = m.sender_id == session['user_id'] %}
+      {% set first = m.sender_id != ns.prev %}{% set ns.prev = m.sender_id %}
+      {% if mine %}
+        <div class="bubble mine">
+          <div class="text">{{ m.content }}</div>
+          <div class="bubble-foot"><span class="time">{{ m.sent_at.strftime("%H:%M") }}</span></div>
+        </div>
+      {% else %}
+        {# Others: initials + name on the first message of a run, so it's clear who wrote what #}
+        <div class="gc-line">
+          <span class="lb-avatar gc-av{{ ' is-hidden' if not first }}" aria-hidden="true">{{ initials(m.sender_name) }}</span>
+          <div class="bubble">
+            {% if first %}<div class="meta">{{ m.sender_name }}</div>{% endif %}
+            <div class="text">{{ m.content }}</div>
+            <div class="bubble-foot"><span class="time">{{ m.sent_at.strftime("%H:%M") }}</span></div>
+          </div>
+        </div>
+      {% endif %}
+    {% else %}
+      <p class="hint">No messages yet. Say hello to the group!</p>
+    {% endfor %}
+  </div>
+{% endmacro %}
 
-  <ul class="members">
+{% macro composer() %}
+  <form class="send" id="bottom" method="POST" action="{{ url_for('group_chat.send', trip_id=trip.trip_id) }}">
+    <label for="msg" class="visually-hidden">Message</label>
+    <textarea id="msg" name="content" maxlength="{{ max_length }}" placeholder="Write a message to the group..." required></textarea>
+    <button type="submit" id="send-btn" disabled>Send</button>
+  </form>
+{% endmacro %}
+
+{% macro members_list(cls) %}
+  <ul class="{{ cls }}">
     {% for m in members %}
       <li>
+        <span class="lb-avatar" aria-hidden="true">{{ initials(m.name) }}</span>
         <a href="{{ url_for('profile.profile', user_id=m.user_id) }}">{{ m.name }}</a>
-        {% if m.is_owner %}(organizer){% endif %}
+        {% if m.user_id == session['user_id'] %}<span class="muted">(you)</span>{% endif %}
+        {% if m.is_owner %}<span class="gc-owner">Organizer</span>{% endif %}
       </li>
     {% endfor %}
   </ul>
+{% endmacro %}
 
-  <div class="chat">
-    {% for m in chat %}
-      <div class="bubble {{ 'mine' if m.sender_id == session['user_id'] }}">
-        <div class="meta">
-          {{ "You" if m.sender_id == session['user_id'] else m.sender_name }} ·
-          {{ m.sent_at.strftime("%Y-%m-%d %H:%M") }}
-        </div>
-        <div class="text">{{ m.content }}</div>
-      </div>
-    {% else %}
-      <p class="muted">No messages yet. Say hello to the group!</p>
-    {% endfor %}
+{% block content %}
+  <p class="chat-back"><a href="{{ url_for('messages.inbox') }}">← All messages</a> · <a href="{{ url_for('trips.get_trip', trip_id=trip.trip_id) }}">Trip details</a></p>
+
+  <div class="chat-card gc-card-head">
+    <span class="gc-badge" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 13.6c2.9.1 5 2.1 5 5"/></svg>
+    </span>
+    <div>
+      <h1 class="cc-name"><span class="visually-hidden">Group chat: </span>{{ trip.city }}, {{ trip.country }}</h1>
+      <p class="cc-sub">Group trip {{ trip.start_date.strftime("%d %b") }} – {{ trip.end_date.strftime("%d %b %Y") }} · {{ members|length }} travelers</p>
+    </div>
   </div>
 
-  <form class="send" id="bottom" method="POST" action="{{ url_for('group_chat.send', trip_id=trip.trip_id) }}">
-    <textarea name="content" maxlength="{{ max_length }}" placeholder="Write a message to the group..." required></textarea>
-    <button type="submit" id="send-btn" disabled>Send</button>
-  </form>
+  {# One column like the private chat; members as a row of chips #}
+  {{ members_list("gc-members") }}
+  {{ chat_list() }}
+  {{ composer() }}
+
   <script>
-    const box = document.querySelector("form.send textarea");
+    // Send stays off while the box is empty or only spaces (same as before).
+    const box = document.getElementById("msg");
     const btn = document.getElementById("send-btn");
-
-    function updateButton() {
-      btn.disabled = box.value.trim() === "";   //sadece boşluk varsa da kapalı
-    }
-
-    box.addEventListener("input", updateButton); //her tuşta tekrar kontrol et
-    updateButton();                              // sayfa açılınca bir kez çalıştır
+    function updateButton() { btn.disabled = box.value.trim() === ""; }
+    box.addEventListener("input", updateButton);
+    updateButton();
   </script>
 {% endblock %}

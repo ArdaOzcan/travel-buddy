@@ -30,7 +30,7 @@ def index():
     try:
         with conn.cursor() as cur:
             recs = get_recommendations_data(
-                cur, user_id, popular_limit=4, buddies_limit=4, interest_dest_limit=4
+                cur, user_id, popular_limit=6, buddies_limit=4, interest_dest_limit=4
             )
             cur.execute(
                 "SELECT c.country_id, c.name FROM Country c "
@@ -41,7 +41,8 @@ def index():
     finally:
         conn.close()
 
-    return render_template("index.html", countries=countries, **recs)
+    # today: lower bound for the trip date pickers and "departs in" on the boards
+    return render_template("index.html", countries=countries, today=date.today(), **recs)
 
 
 def _format_date(d):

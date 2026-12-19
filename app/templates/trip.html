@@ -1,76 +1,103 @@
 {% extends "base.html" %}
 {% block title %}Trip to {{ destination_name }} — Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  .overlap { border: 1px solid #ccc; border-radius: 8px; padding: 0.75rem 1rem; margin: 0.75rem 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-  .overlap small { color: #555; }
-  .overlap button { padding: 0.5rem 1rem; cursor: pointer; }
-  .overlap button:disabled { cursor: default; }
-{% endblock %}
+{% set dest_url = url_for('destination.destination_detail', destination_id=destination_id) %}
+{% set org_url = url_for('profile.profile', user_id=organizer_id) %}
+
+{# Match action for one of my overlapping trips (same forms and routes as before) #}
+{% macro match_action(o) %}
+  {% if o.state == "accepted" %}<span class="badge badge-accepted">Matched</span>
+  {% elif o.state == "rejected" %}<span class="badge badge-rejected">Declined</span>
+  {% elif o.state == "pending" %}
+    <form method="post" action="{{ url_for('trips.cancel_match_request', trip_id=trip_id) }}">
+      <input type="hidden" name="my_trip_id" value="{{ o.trip_id }}">
+      <span class="badge badge-pending">Request sent</span>
+      <button type="submit" class="tp-secondary">Cancel request</button>
+    </form>
+  {% else %}
+    <form method="post" action="{{ url_for('trips.match_trip', trip_id=trip_id) }}">
+      <input type="hidden" name="my_trip_id" value="{{ o.trip_id }}">
+      <button type="submit" class="tp-primary">{{ "Accept their request" if o.state == "incoming" else "Request match" }}</button>
+    </form>
+  {% endif %}
+{% endmacro %}
+
+{% macro overlap_list() %}
+  {% if is_own_trip %}
+    <p class="hint">This is your trip. Other travelers can send you match requests from this page.</p>
+  {% elif overlaps %}
+    <h2>Your overlapping trips</h2>
+    <ul class="tp-overlaps">
+      {% for o in overlaps %}
+        <li class="tp-overlap">
+          <div class="tp-ov-main">
+            <a class="bt-name" href="{{ url_for('trips.get_trip', trip_id=o.trip_id) }}">Your trip</a>
+            <span class="tp-ov-dates">{{ o.start_date }} – {{ o.end_date }}</span>
+            <span class="tp-ov-together"><span class="rec-status is-soon">{{ o.overlap_days }} day{{ "s" if o.overlap_days != 1 }} together</span>
+              <span class="muted">{{ o.overlap_start }} – {{ o.overlap_end }}</span></span>
+          </div>
+          <div class="tp-ov-action">{{ match_action(o) }}</div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif session.get("user_id") %}
+    <p class="hint">None of your trips overlap with this one. <a href="{{ dest_url }}">Plan a trip to {{ destination_name }}</a> on these dates to send a match request.</p>
+  {% else %}
+    <p class="hint"><a href="{{ url_for('auth.login') }}">Log in</a> to send a match request.</p>
+  {% endif %}
+{% endmacro %}
+
+{% macro group_chat() %}
+  {% if group_size %}
+    <a class="tp-chat" href="{{ url_for('group_chat.show', trip_id=trip_id) }}">Open group chat <span class="muted">({{ group_size }} travelers)</span></a>
+  {% endif %}
+{% endmacro %}
 
 {% block content %}
-<h1>Trip to <a class="btn-link" href="{{ url_for('destination.destination_detail', destination_id=destination_id) }}">{{ destination_name }}, {{ country_name }}</a>
-</h1>
-    <h2>From {{ start_date }} to {{ end_date }}</h2>
-    <p><b>Travel Style:</b> {{ travel_style }}</p>
-    <h3>
-      Organized by
-      <a href="{{ url_for('profile.profile', user_id=organizer_id) }}"
-        >{{ organizer_name }}</a
-      >
-    </h3>
 
-    {% if group_size %}
-    <p>
-      <a class="btn-link" href="{{ url_for('group_chat.show', trip_id=trip_id) }}">
-        Group chat ({{ group_size }} travelers)
-      </a>
-    </p>
-    {% endif %}    
-
-    {% if is_own_trip %}
-    <p><em>This is your trip.</em></p>
-    {% elif overlaps %}
-    <h3>Your trips that overlap:</h3>
-    {% for o in overlaps %}
-    <div class="overlap">
-      <div>
-          <b><a class="btn-link" href="{{ url_for('trips.get_trip', trip_id=o.trip_id) }}">Your trip</a> to {{ destination_name }}</b>
-          ({{ o.start_date }} – {{ o.end_date }})
-          <br/>
-        <small>
-          Overlap: {{ o.overlap_start }} – {{ o.overlap_end }} ({{
-          o.overlap_days }} day{{ "s" if o.overlap_days != 1 }})
-        </small>
-      </div>
-
-      {% if o.state == "accepted" %}
-      <button disabled>Matched</button>
-      {% elif o.state == "pending" %}
-      <form
-        method="post"
-        action="{{ url_for('trips.cancel_match_request', trip_id=trip_id) }}"
-      >
-        <input type="hidden" name="my_trip_id" value="{{ o.trip_id }}" />
-        <button type="submit">
-            Cancel request
-        </button>
-      </form>
-      {% elif o.state == "rejected" %}
-      <button disabled>Declined</button>
-      {% else %}
-      <form
-        method="post"
-        action="{{ url_for('trips.match_trip', trip_id=trip_id) }}"
-      >
-        <input type="hidden" name="my_trip_id" value="{{ o.trip_id }}" />
-        <button type="submit">
-          {{ "Accept their request" if o.state == "incoming" else "Request match" }}
-        </button>
-      </form>
-      {% endif %}
+  <section class="ticket ticket--trip tp-ticket" aria-labelledby="tp-title">
+    <div class="ticket-main">
+      <p class="tp-kicker">Trip to</p>
+      <h1 id="tp-title"><a href="{{ dest_url }}">{{ destination_name }}</a></h1>
+      <p class="tp-country">{{ country_name }}</p>
+      <dl class="tp-facts">
+        <div><dt>From</dt><dd>{{ start_date }}</dd></div>
+        <div><dt>To</dt><dd>{{ end_date }}</dd></div>
+        <div><dt>Travel style</dt><dd>{{ travel_style|capitalize }}</dd></div>
+        <div><dt>Traveler</dt><dd><a href="{{ org_url }}">{{ organizer_name }}</a></dd></div>
+      </dl>
+      {{ group_chat() }}
     </div>
-    {% endfor %} {% else %}
-    <p><em>None of your trips overlap with this one.</em></p>
-    {% endif %}
+    {# Stub: same as the My Trips tickets. Status, countdown and length are worked out
+       in the browser from the dates (they arrive here as dd.mm.yyyy text). #}
+    <div class="ticket-stub tt-stub tp-stub" data-start="{{ start_date }}" data-end="{{ end_date }}">
+      <span class="stub-value tp-status">Trip</span>
+      <span class="stub-label tt-days tp-when"></span>
+      <svg class="stub-plane" viewBox="0 0 200 58" width="80" height="23" aria-hidden="true" focusable="false">
+        <path d="M8 6 H22 L44 24 H16 Z"/>
+        <path class="stub-plane-dark" d="M106 38 H124 L96 56 H82 Z"/>
+        <path d="M14 22 L150 18 C176 18 196 25 196 31 C196 37 180 42 158 42 L24 42 C16 42 10 34 14 22 Z"/>
+        <path class="stub-plane-dark" d="M18 33 H42 L30 39 H16 Z"/>
+      </svg>
+      <span class="stub-label tp-length"></span>
+    </div>
+  </section>
+  {{ overlap_list() }}
+<script>
+  (function () {
+    var s = document.querySelector(".tp-stub");
+    if (!s) return;
+    function parse(t) { var p = t.split("."); return new Date(+p[2], +p[1] - 1, +p[0]); }
+    var start = parse(s.dataset.start), end = parse(s.dataset.end);
+    var now = new Date(); var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var day = 86400000;
+    var toStart = Math.round((start - today) / day), sinceEnd = Math.round((today - end) / day);
+    var length = Math.round((end - start) / day) + 1;
+    var status = s.querySelector(".tp-status"), when = s.querySelector(".tp-when");
+    if (toStart > 0) { status.textContent = "Upcoming"; when.textContent = "in " + toStart + " day" + (toStart === 1 ? "" : "s"); }
+    else if (sinceEnd <= 0) { status.textContent = "Now"; when.textContent = "travelling now"; }
+    else { status.textContent = "Past"; when.textContent = sinceEnd + " day" + (sinceEnd === 1 ? "" : "s") + " ago"; s.closest(".ticket").classList.add("is-past"); }
+    s.querySelector(".tp-length").textContent = length + "-day trip";
+  })();
+</script>
 {% endblock %}

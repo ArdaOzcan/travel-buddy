@@ -1,27 +1,31 @@
 {% extends "base.html" %}
 {% block title %}Top travelers — Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-  th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
-{% endblock %}
-
 {% block content %}
   <h1>Top rated travelers</h1>
-  <p>Travelers with at least 3 reviews, ordered by average rating.</p>
+  <p class="muted">Travelers with at least 3 reviews, ordered by average rating.</p>
+
   {% if travelers %}
-    <table>
-      <tr><th>#</th><th>Traveler</th><th>Average rating</th><th>Reviews</th></tr>
+    <ol class="leaderboard">
       {% for t in travelers %}
-      <tr>
-        <td>{{ loop.index }}</td>
-        <td><a href="{{ url_for('profile.profile', user_id=t.user_id) }}">{{ t.full_name }}</a></td>
-        <td>{{ t.avg_rating }}</td>
-        <td>{{ t.review_count }}</td>
-      </tr>
+        {% set parts = t.full_name.split() %}
+        <li class="lb-row">
+          <span class="lb-rank">{{ loop.index }}</span>
+          <span class="lb-avatar" aria-hidden="true">{{ parts[0][:1] }}{{ parts[-1][:1] if parts|length > 1 }}</span>
+          <a class="lb-name" href="{{ url_for('profile.profile', user_id=t.user_id) }}">{{ t.full_name }}</a>
+          {# Stars: the yellow layer is clipped to rating / 5 of the width, so 4.5 shows four and a half stars. #}
+          <span class="lb-rating">
+            <span class="stars" role="img" aria-label="{{ t.avg_rating }} out of 5 stars">
+              <span class="stars-base">★★★★★</span>
+              <span class="stars-fill" style="width: {{ (t.avg_rating / 5 * 100)|round(1) }}%">★★★★★</span>
+            </span>
+            <strong>{{ "%.2f"|format(t.avg_rating) }}</strong>
+          </span>
+          <span class="lb-reviews">{{ t.review_count }} review{{ "s" if t.review_count != 1 }}</span>
+        </li>
       {% endfor %}
-    </table>
+    </ol>
   {% else %}
-    <p>No traveler has 3 or more reviews yet.</p>
+    <p class="hint">No traveler has 3 or more reviews yet.</p>
   {% endif %}
 {% endblock %}

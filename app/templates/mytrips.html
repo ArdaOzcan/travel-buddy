@@ -1,133 +1,147 @@
 {% extends "base.html" %}
 {% block title %}My Trips — Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  .page-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
-  .page-header h1 { margin: 0; }
-  .header-actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; font-size: 0.92rem; }
-  .btn-link { display: inline-block; padding: 0.35rem 0.75rem; border: 1px solid #d1d5db; border-radius: 6px; text-decoration: none; color: #111827; background: #f9fafb; font-size: 0.9rem; }
-  .btn-link:hover { background: #f3f4f6; }
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; margin-bottom: 1.5rem; font-size: 0.9rem; }
-  th, td { border: 1px solid #ddd; padding: 0.55rem 0.6rem; text-align: left; vertical-align: top; }
-  th { background: #f9fafb; font-weight: 600; color: #374151; }
-  .muted { color: #6b7280; font-size: 0.85rem; }
-  .hint { padding: 0.75rem 1rem; margin: 1rem 0; border-radius: 6px; background: #eff6ff; color: #1e3a8a; font-size: 0.95rem; }
-  .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; text-transform: capitalize; }
-  .badge-accepted { background: #dcfce7; color: #166534; }
-  .badge-pending { background: #fef3c7; color: #92400e; }
-  .badge-rejected { background: #fee2e2; color: #991b1b; }
-  .badge-none { background: #f3f4f6; color: #4b5563; }
-  .badge-upcoming { background: #eff6ff; color: #1d4ed8; font-size: 0.72rem; margin-top: 0.25rem; }
-  .badge-past { background: #f3f4f6; color: #6b7280; font-size: 0.72rem; margin-top: 0.25rem; }
-  .match-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
-  .match-item { padding: 0.35rem 0.45rem; border: 1px solid #e5e7eb; border-radius: 6px; background: #fafafa; }
-  .match-meta { margin-top: 0.2rem; font-size: 0.84rem; color: #374151; }
-  .dir-tag { font-size: 0.78rem; color: #6b7280; margin-left: 0.3rem; }
-  .actions { white-space: nowrap; }
-  .actions button { padding: 0.25rem 0.55rem; font-size: 0.85rem; cursor: pointer; }
-{% endblock %}
+{% macro trip_ticket(t) %}
+  <article class="ticket ticket--trip {{ 'is-past' if not t.is_upcoming }}">
+    <div class="ticket-main">
+      <div class="tt-head">
+        <div>
+          <h2 class="tt-city">
+            <a href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">{{ t.city }}</a>
+          </h2>
+          <p class="tt-place">{% if t.region and t.region != t.city %}{{ t.region }}, {% endif %}{{ t.country_name }}</p>
+        </div>
+        <span class="tt-visibility">{{ t.visibility|capitalize }}</span>
+      </div>
+
+      <p class="tt-facts">
+        <span>{{ t.start_date.strftime("%d %b") }} – {{ t.end_date.strftime("%d %b %Y") }}</span>
+        <span>{{ (t.travel_style or "")|capitalize }}</span>
+        <span>{% if t.budget is not none %}${{ "{:,.0f}".format(t.budget) }}{% else %}No budget set{% endif %}</span>
+      </p>
+
+      <div class="tt-matches">
+        <h3 class="tt-label">Matches</h3>
+        {% if t.matches %}
+          <ul>
+            {% for m in t.matches %}
+              <li class="tt-match">
+                <span class="badge badge-{{ m.status }}">{{ m.status }}</span>
+                <a class="tt-who" href="{{ url_for('profile.profile', user_id=m.other_user_id) }}">{{ m.other_traveler_name }}</a>
+                <span class="muted">{{ "Sent request" if m.direction == "sent" else "Incoming request" }}
+                  · {{ m.other_start_date.strftime("%d %b") }} – {{ m.other_end_date.strftime("%d %b %Y") }}</span>
+                {% if m.status == "accepted" %}
+                  <a class="tt-action" href="{{ url_for('messages.conversation', match_id=m.match_id) }}">Open chat</a>
+                {% endif %}
+                {% if m.direction == "incoming" and m.status == "pending" %}
+                  <a class="tt-action" href="{{ url_for('notifications.index') }}">Accept or reject</a>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted tt-none">No matches yet</p>
+        {% endif %}
+      </div>
+
+      <div class="tt-actions">
+        {% if t.visibility == "public" %}
+          <a class="btn-link" href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">Details</a>
+        {% endif %}
+        <form method="POST"
+              action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}"
+              onsubmit="return confirm('Are you sure you want to delete this trip?');">
+          <button type="submit" class="tt-delete">Delete</button>
+        </form>
+      </div>
+    </div>
+
+    {# Stub: status and days left. Days are worked out in the browser from data-start/data-end. #}
+    <div class="ticket-stub tt-stub" data-start="{{ t.start_date.isoformat() }}" data-end="{{ t.end_date.isoformat() }}">
+      <span class="stub-value">{{ "Upcoming" if t.is_upcoming else "Past" }}</span>
+      <span class="stub-label tt-days"></span>
+      <svg class="stub-plane" viewBox="0 0 200 58" width="80" height="23" aria-hidden="true" focusable="false">
+        <path d="M8 6 H22 L44 24 H16 Z"/>
+        <path class="stub-plane-dark" d="M106 38 H124 L96 56 H82 Z"/>
+        <path d="M14 22 L150 18 C176 18 196 25 196 31 C196 37 180 42 158 42 L24 42 C16 42 10 34 14 22 Z"/>
+        <path class="stub-plane-dark" d="M18 33 H42 L30 39 H16 Z"/>
+      </svg>
+      <span class="stub-label">{{ t.start_date.strftime("%b %Y") }}</span>
+    </div>
+  </article>
+{% endmacro %}
 
 {% block content %}
-  <div class="page-header">
-    <h1>My Trips ({{ trips|length }})</h1>
-    <div class="header-actions">
-      <a class="btn-link" href="{{ url_for('trips.index') }}">+ Plan a Trip</a>
-    </div>
+  {% set upcoming = trips|selectattr("is_upcoming")|list %}
+  {% set past = trips|rejectattr("is_upcoming")|list %}
+
+  <div class="page-head">
+    <h1>My Trips</h1>
+    <a class="btn-link primary" href="{{ url_for('trips.index') }}">+ Plan a trip</a>
   </div>
 
   {% if trips %}
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Destination</th>
-            <th>Country</th>
-            <th>Dates</th>
-            <th>Travel Style</th>
-            <th>Budget</th>
-            <th>Visibility</th>
-            <th>Match Status &amp; Traveler</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for t in trips %}
-            <tr>
-              <td>
-                <a href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">
-                  {{ t.city }}{% if t.region %}, {{ t.region }}{% endif %}
-                </a>
-                <div>
-                  {% if t.is_upcoming %}
-                    <span class="badge badge-upcoming">Upcoming</span>
-                  {% else %}
-                    <span class="badge badge-past">Past</span>
-                  {% endif %}
-                </div>
-              </td>
-              <td>{{ t.country_name }}</td>
-              <td style="white-space: nowrap;">{{ t.start_date }} to {{ t.end_date }}</td>
-              <td>{{ (t.travel_style or "")|capitalize }}</td>
-              <td>
-                {% if t.budget is not none %}
-                  ${{ "%.2f"|format(t.budget) }}
-                {% else %}
-                  <span class="muted">—</span>
-                {% endif %}
-              </td>
-              <td>{{ t.visibility|capitalize }}</td>
-              <td>
-                {% if t.matches %}
-                  <ul class="match-list">
-                    {% for m in t.matches %}
-                      <li class="match-item">
-                        <div>
-                          <span class="badge badge-{{ m.status }}">{{ m.status }}</span>
-                          <span class="dir-tag">
-                            {{ "Sent request" if m.direction == "sent" else "Incoming request" }}
-                          </span>
-                        </div>
-                        <div class="match-meta">
-                          <a href="{{ url_for('profile.profile', user_id=m.other_user_id) }}">
-                            {{ m.other_traveler_name }}
-                          </a>
-                          <div class="muted">{{ m.other_start_date }} to {{ m.other_end_date }}</div>
-                          {% if m.status == "accepted" %}
-                            <div>
-                              <a href="{{ url_for('messages.conversation', match_id=m.match_id) }}">Chat to</a>
-                            </div>
-                          {% endif %}
-                          {% if m.direction == "incoming" and m.status == "pending" %}
-                            <div>
-                              <a href="{{ url_for('notifications.index') }}">Respond in Notifications to</a>
-                            </div>
-                          {% endif %}
-                        </div>
-                      </li>
-                    {% endfor %}
-                  </ul>
-                {% else %}
-                  <span class="badge badge-none">No matches yet</span>
-                {% endif %}
-              </td>
-              <td class="actions">
-                {% if t.visibility == "public" %}
-                  <a href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">Details</a>
-                  <br>
-                {% endif %}
-                <form method="POST"
-                      action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}"
-                      style="display:inline; margin-top: 0.25rem;"
-                      onsubmit="return confirm('Are you sure you want to delete this trip?');">
-                  <button type="submit">Delete</button>
-                </form>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    {# Tabs only switch what is shown on this page; without JavaScript both lists are visible. #}
+    <div class="tabs" role="tablist" aria-label="Trips">
+      <button type="button" role="tab" id="tab-upcoming" aria-controls="panel-upcoming" aria-selected="true">
+        Upcoming <span class="tab-count">{{ upcoming|length }}</span>
+      </button>
+      <button type="button" role="tab" id="tab-past" aria-controls="panel-past" aria-selected="false">
+        Past <span class="tab-count">{{ past|length }}</span>
+      </button>
     </div>
+
+    <section id="panel-upcoming" role="tabpanel" aria-labelledby="tab-upcoming" class="trip-list">
+      {% for t in upcoming %}{{ trip_ticket(t) }}{% else %}
+        <p class="hint">No upcoming trips. <a href="{{ url_for('trips.index') }}"><strong>Plan a trip</strong></a> to start finding travel buddies.</p>
+      {% endfor %}
+    </section>
+
+    <section id="panel-past" role="tabpanel" aria-labelledby="tab-past" class="trip-list">
+      {% for t in past %}{{ trip_ticket(t) }}{% else %}
+        <p class="hint">No past trips yet.</p>
+      {% endfor %}
+    </section>
+
+    <script>
+      (function () {
+        // Days left / ago on each stub (display only).
+        var day = 24 * 60 * 60 * 1000;
+        var today = new Date(); today.setHours(0, 0, 0, 0);
+        document.querySelectorAll(".tt-stub").forEach(function (s) {
+          var start = new Date(s.dataset.start + "T00:00:00");
+          var end = new Date(s.dataset.end + "T00:00:00");
+          var out = s.querySelector(".tt-days");
+          var toStart = Math.round((start - today) / day);
+          var sinceEnd = Math.round((today - end) / day);
+          if (toStart > 0) out.textContent = "in " + toStart + " day" + (toStart === 1 ? "" : "s");
+          else if (sinceEnd <= 0) out.textContent = "travelling now";
+          else out.textContent = sinceEnd + " day" + (sinceEnd === 1 ? "" : "s") + " ago";
+        });
+
+        // Tabs
+        var tabs = Array.prototype.slice.call(document.querySelectorAll('.tabs [role="tab"]'));
+        function show(tab) {
+          tabs.forEach(function (t) {
+            var on = t === tab;
+            t.setAttribute("aria-selected", on ? "true" : "false");
+            t.tabIndex = on ? 0 : -1;
+            document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+          });
+        }
+        tabs.forEach(function (t, i) {
+          t.addEventListener("click", function () { show(t); });
+          t.addEventListener("keydown", function (e) {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              var next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+              show(next); next.focus();
+            }
+          });
+        });
+        // Open on Upcoming, or on Past when there are no upcoming trips.
+        show({{ "tabs[0]" if upcoming else "tabs[1]" }});
+      })();
+    </script>
   {% else %}
     <div class="hint">
       You haven't created any trips yet.

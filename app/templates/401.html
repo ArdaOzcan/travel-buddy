@@ -1,21 +1,14 @@
 {% extends "base.html" %}
 {% block title %}401 Unauthorized — Travel Buddy{% endblock %}
-
-{% block extra_css %}
-  .error-box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 1.5rem; margin-top: 1.5rem; background: #fafafa; }
-  .error-box h1 { margin-top: 0; color: #991b1b; }
-  .error-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem; }
-  .btn-link { display: inline-block; padding: 0.45rem 0.9rem; border: 1px solid #d1d5db; border-radius: 6px; text-decoration: none; color: #111827; background: #fff; font-size: 0.92rem; }
-  .btn-link.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-{% endblock %}
+{% from "partials/error_page.html" import error_page %}
 
 {% block content %}
-  <div class="error-box">
-    <h1>401 Unauthorized</h1>
-    <p>You must be logged in to access this page or perform this action.</p>
-    <div class="error-actions">
-      <a class="btn-link primary" href="{{ url_for('auth.login') }}">Log in</a>
-      <a class="btn-link" href="{{ url_for('trips.index') }}">Back to Home</a>
-    </div>
-  </div>
+  {% set actions %}
+    <a class="er-btn er-btn--primary" href="{{ url_for('auth.login') }}">Log in</a>
+    <a class="er-btn" href="{{ url_for('auth.register') }}">Sign up</a>
+    <a class="er-link" href="{{ url_for('trips.index') }}">Back to home</a>
+  {% endset %}
+  {{ error_page("Not logged in", "Log in to continue",
+                "You must be logged in to open this page or do this action.",
+                "Check-in required", actions) }}
 {% endblock %}
