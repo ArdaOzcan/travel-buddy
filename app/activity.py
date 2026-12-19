@@ -68,22 +68,8 @@ def list_activities():
                        c.name   AS country_name,
                        u.first_name || ' ' || u.last_name AS organizer_name,
                        COALESCE(pc.joined_count, 0)       AS joined_count,
-                       my_ap.status                       AS my_status,
-                       CASE
-                           WHEN %(viewer_id)s IS NULL OR a.organizer_id = %(viewer_id)s THEN FALSE
-                           ELSE EXISTS (
-                               SELECT 1
-                               FROM Match m
-                               JOIN Trip t1 ON t1.trip_id = m.requester_trip_id
-                               JOIN Trip t2 ON t2.trip_id = m.target_trip_id
-                               WHERE m.status = 'accepted'
-                                 AND (
-                                     (t1.user_id = %(viewer_id)s AND t2.user_id = a.organizer_id)
-                                     OR
-                                     (t1.user_id = a.organizer_id AND t2.user_id = %(viewer_id)s)
-                                 )
-                           )
-                       END AS has_accepted_match
+                       COALESCE(pend.pending_count, 0)    AS pending_count,
+                       my_ap.status                       AS my_status
                 FROM Activity a
                 JOIN Destination d ON d.destination_id = a.destination_id
                 JOIN Country c     ON c.country_id = d.country_id
@@ -94,12 +80,17 @@ def list_activities():
                     WHERE status = 'joined'
                     GROUP BY activity_id
                 ) pc ON pc.activity_id = a.activity_id
+                LEFT JOIN (
+                    SELECT activity_id, COUNT(*) AS pending_count
+                    FROM ActivityParticipant
+                    WHERE status = 'pending'
+                    GROUP BY activity_id
+                ) pend ON pend.activity_id = a.activity_id
                 LEFT JOIN ActivityParticipant my_ap
                        ON my_ap.activity_id = a.activity_id
                       AND my_ap.user_id = %(viewer_id)s
                 WHERE (
-                    %(viewer_id)s IS NULL
-                    AND a.status = 'active'
+                    a.status = 'active'
                     AND a.start_time >= CURRENT_TIMESTAMP
                     AND u.account_status <> 'suspended'
                 )
@@ -107,20 +98,15 @@ def list_activities():
                     %(viewer_id)s IS NOT NULL
                     AND (
                         a.organizer_id = %(viewer_id)s
-                        OR my_ap.status = 'joined'
-                        OR (
-                            a.status = 'active'
-                            AND a.start_time >= CURRENT_TIMESTAMP
-                            AND EXISTS (
-                                SELECT 1 FROM Trip t
-                                WHERE t.user_id = %(viewer_id)s
-                                  AND t.destination_id = a.destination_id
-                                  AND a.start_time::date BETWEEN t.start_date AND t.end_date
-                            )
-                        )
+                        OR my_ap.status IN ('joined', 'pending', 'rejected')
                     )
                 )
-                ORDER BY (a.status = 'active') DESC, a.start_time ASC, a.activity_id DESC
+                ORDER BY
+                    (%(viewer_id)s IS NOT NULL AND a.organizer_id = %(viewer_id)s) DESC,
+                    (%(viewer_id)s IS NOT NULL AND COALESCE(my_ap.status IN ('joined', 'pending'), FALSE)) DESC,
+                    (a.status = 'active') DESC,
+                    a.start_time ASC,
+                    a.activity_id DESC
                 LIMIT 100;
                 """,
                 {"viewer_id": viewer_id},
@@ -539,37 +525,12 @@ def join_activity(activity_id: int):
 
             if activity["status"] != "active":
                 conn.rollback()
-                flash("You can only join active activities.", "error")
+                flash("You can only request to join active activities.", "error")
                 return redirect(url_for("activity.list_activities"))
 
             if activity["organizer_id"] == user_id:
                 conn.rollback()
                 flash("You are the organizer of this activity.", "error")
-                return redirect(url_for("activity.list_activities"))
-
-            # FR-07: Must have an accepted match with the organizer (in either direction)
-            cur.execute(
-                """
-                SELECT 1
-                FROM Match m
-                JOIN Trip t1 ON t1.trip_id = m.requester_trip_id
-                JOIN Trip t2 ON t2.trip_id = m.target_trip_id
-                WHERE m.status = 'accepted'
-                  AND (
-                      (t1.user_id = %s AND t2.user_id = %s)
-                      OR
-                      (t1.user_id = %s AND t2.user_id = %s)
-                  )
-                LIMIT 1;
-                """,
-                (user_id, activity["organizer_id"], activity["organizer_id"], user_id),
-            )
-            if cur.fetchone() is None:
-                conn.rollback()
-                flash(
-                    "You can only join activities organized by travelers you have an accepted match with.",
-                    "error",
-                )
                 return redirect(url_for("activity.list_activities"))
 
             cur.execute(
@@ -584,6 +545,10 @@ def join_activity(activity_id: int):
             if existing is not None and existing["status"] == "joined":
                 conn.rollback()
                 flash("You have already joined this activity.", "error")
+                return redirect(url_for("activity.list_activities"))
+            if existing is not None and existing["status"] == "pending":
+                conn.rollback()
+                flash("You already have a pending join request for this activity.", "error")
                 return redirect(url_for("activity.list_activities"))
 
             # Capacity check: COUNT(status='joined') < max_participants
@@ -607,14 +572,14 @@ def join_activity(activity_id: int):
             cur.execute(
                 """
                 INSERT INTO ActivityParticipant (user_id, activity_id, status, joined_at)
-                VALUES (%s, %s, 'joined', CURRENT_TIMESTAMP)
+                VALUES (%s, %s, 'pending', CURRENT_TIMESTAMP)
                 ON CONFLICT (user_id, activity_id)
-                DO UPDATE SET status = 'joined', joined_at = CURRENT_TIMESTAMP;
+                DO UPDATE SET status = 'pending', joined_at = CURRENT_TIMESTAMP;
                 """,
                 (user_id, activity_id),
             )
         conn.commit()
-        flash("You joined the activity!", "success")
+        flash("Join request sent to the organizer.", "success")
     except psycopg.Error as exc:
         conn.rollback()
         flash(f"Database error: {exc.diag.message_primary or exc}", "error")
@@ -624,12 +589,119 @@ def join_activity(activity_id: int):
     return redirect(url_for("activity.list_activities"))
 
 
+@activity_bp.route(
+    "/activities/<int:activity_id>/requests/<int:requester_id>/<action>",
+    methods=["POST"],
+)
+@login_required
+def respond_activity_request(activity_id: int, requester_id: int, action: str):
+    organizer_id = session["user_id"]
+    if action not in ("accept", "reject"):
+        abort(404)
+
+    next_page = request.form.get("next", "")
+    redirect_url = (
+        url_for("activity.list_activities")
+        if next_page == "activities"
+        else url_for("notifications.index")
+    )
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT activity_id, organizer_id, max_participants, status
+                FROM Activity
+                WHERE activity_id = %s
+                FOR UPDATE;
+                """,
+                (activity_id,),
+            )
+            activity = cur.fetchone()
+            if activity is None:
+                abort(404)
+            if activity["organizer_id"] != organizer_id:
+                abort(403)
+
+            cur.execute(
+                """
+                SELECT status
+                FROM ActivityParticipant
+                WHERE activity_id = %s AND user_id = %s;
+                """,
+                (activity_id, requester_id),
+            )
+            req_row = cur.fetchone()
+            if req_row is None or req_row["status"] != "pending":
+                conn.rollback()
+                flash("This join request does not exist or was already handled.", "error")
+                return redirect(redirect_url)
+
+            if action == "accept":
+                if activity["status"] != "active":
+                    conn.rollback()
+                    flash("You can only accept requests for active activities.", "error")
+                    return redirect(redirect_url)
+
+                cur.execute(
+                    """
+                    SELECT COUNT(*) AS joined_count
+                    FROM ActivityParticipant
+                    WHERE activity_id = %s AND status = 'joined';
+                    """,
+                    (activity_id,),
+                )
+                joined_count = cur.fetchone()["joined_count"]
+                if joined_count >= activity["max_participants"]:
+                    conn.rollback()
+                    flash(
+                        "Cannot accept request: this activity has reached its maximum participant capacity.",
+                        "error",
+                    )
+                    return redirect(redirect_url)
+
+                cur.execute(
+                    """
+                    UPDATE ActivityParticipant
+                    SET status = 'joined', joined_at = CURRENT_TIMESTAMP
+                    WHERE activity_id = %s
+                      AND user_id = %s
+                      AND status = 'pending';
+                    """,
+                    (activity_id, requester_id),
+                )
+                conn.commit()
+                flash("Join request accepted.", "success")
+            else:
+                cur.execute(
+                    """
+                    UPDATE ActivityParticipant
+                    SET status = 'rejected', joined_at = CURRENT_TIMESTAMP
+                    WHERE activity_id = %s
+                      AND user_id = %s
+                      AND status = 'pending';
+                    """,
+                    (activity_id, requester_id),
+                )
+                conn.commit()
+                flash("Join request rejected.", "success")
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+    finally:
+        conn.close()
+
+    return redirect(redirect_url)
+
+
 @activity_bp.route("/activities/<int:activity_id>/leave", methods=["POST"])
 @login_required
 def leave_activity(activity_id: int):
     user_id = session["user_id"]
 
     conn = get_db_connection()
+    prev_status = None
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -648,11 +720,22 @@ def leave_activity(activity_id: int):
 
             cur.execute(
                 """
+                SELECT status
+                FROM ActivityParticipant
+                WHERE activity_id = %s AND user_id = %s;
+                """,
+                (activity_id, user_id),
+            )
+            existing = cur.fetchone()
+            prev_status = existing["status"] if existing else None
+
+            cur.execute(
+                """
                 UPDATE ActivityParticipant
                 SET status = 'left'
                 WHERE activity_id = %s
                   AND user_id = %s
-                  AND status = 'joined';
+                  AND status IN ('joined', 'pending');
                 """,
                 (activity_id, user_id),
             )
@@ -665,9 +748,11 @@ def leave_activity(activity_id: int):
     finally:
         conn.close()
 
-    if updated:
+    if updated and prev_status == "pending":
+        flash("Join request cancelled.", "success")
+    elif updated:
         flash("You left the activity.", "success")
     else:
-        flash("You are not currently a participant in this activity.", "error")
+        flash("You are not currently a participant or requester in this activity.", "error")
 
     return redirect(url_for("activity.list_activities"))
