@@ -23,12 +23,21 @@ def inject_pending_count():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT COUNT(*) AS n
-                FROM Match m
-                JOIN Trip t ON t.trip_id = m.target_trip_id
-                WHERE t.user_id = %s AND m.status = 'pending';
+                SELECT (
+                    SELECT COUNT(*)
+                    FROM Match m
+                    JOIN Trip t ON t.trip_id = m.target_trip_id
+                    WHERE t.user_id = %(uid)s AND m.status = 'pending'
+                ) + (
+                    SELECT COUNT(*)
+                    FROM ActivityParticipant ap
+                    JOIN Activity a ON a.activity_id = ap.activity_id
+                    WHERE a.organizer_id = %(uid)s
+                      AND a.status = 'active'
+                      AND ap.status = 'pending'
+                ) AS n;
                 """,
-                (user_id,),
+                {"uid": user_id},
             )
             return {"pending_count": cur.fetchone()["n"]}
     except psycopg.Error:
@@ -70,10 +79,76 @@ def index():
                 (user_id,),
             )
             requests = cur.fetchall()
+
+            # Incoming activity join requests for activities organized by me.
+            cur.execute(
+                """
+                SELECT ap.activity_id,
+                       ap.user_id AS requester_id,
+                       ap.joined_at AS requested_at,
+                       u.first_name || ' ' || u.last_name AS requester_name,
+                       a.title AS activity_title,
+                       a.start_time,
+                       a.max_participants,
+                       d.name AS city,
+                       c.name AS country,
+                       COALESCE(pc.joined_count, 0) AS joined_count
+                FROM ActivityParticipant ap
+                JOIN Activity a    ON a.activity_id = ap.activity_id
+                JOIN "User" u      ON u.user_id = ap.user_id
+                JOIN Destination d ON d.destination_id = a.destination_id
+                JOIN Country c     ON c.country_id = d.country_id
+                LEFT JOIN (
+                    SELECT activity_id, COUNT(*) AS joined_count
+                    FROM ActivityParticipant
+                    WHERE status = 'joined'
+                    GROUP BY activity_id
+                ) pc ON pc.activity_id = a.activity_id
+                WHERE a.organizer_id = %s
+                  AND a.status = 'active'
+                  AND ap.status = 'pending'
+                ORDER BY ap.joined_at DESC;
+                """,
+                (user_id,),
+            )
+            activity_requests = cur.fetchall()
+
+            # Activity join requests I sent and their current status.
+            cur.execute(
+                """
+                SELECT ap.activity_id,
+                       ap.status,
+                       ap.joined_at AS updated_at,
+                       a.title AS activity_title,
+                       a.start_time,
+                       a.status AS activity_status,
+                       a.organizer_id,
+                       u.first_name || ' ' || u.last_name AS organizer_name,
+                       d.name AS city,
+                       c.name AS country
+                FROM ActivityParticipant ap
+                JOIN Activity a    ON a.activity_id = ap.activity_id
+                JOIN "User" u      ON u.user_id = a.organizer_id
+                JOIN Destination d ON d.destination_id = a.destination_id
+                JOIN Country c     ON c.country_id = d.country_id
+                WHERE ap.user_id = %s
+                  AND a.organizer_id <> %s
+                  AND ap.status IN ('pending', 'joined', 'rejected')
+                ORDER BY ap.joined_at DESC
+                LIMIT 30;
+                """,
+                (user_id, user_id),
+            )
+            my_activity_requests = cur.fetchall()
     finally:
         conn.close()
 
-    return render_template("notifications.html", requests=requests)
+    return render_template(
+        "notifications.html",
+        requests=requests,
+        activity_requests=activity_requests,
+        my_activity_requests=my_activity_requests,
+    )
 
 
 @notifications_bp.route("/notifications/<int:match_id>/<action>", methods=["POST"])

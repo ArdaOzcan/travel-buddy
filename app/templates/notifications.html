@@ -37,4 +37,80 @@
   {% else %}
     <p class="hint">No new match requests.</p>
   {% endif %}
+
+  <h2 class="ac-heading">Incoming activity join requests <span class="tab-count">{{ activity_requests|length }}</span></h2>
+
+  {% if activity_requests %}
+    <div class="table-wrap">
+      <table class="buddy-table nt-table">
+        <thead>
+          <tr><th>Requester</th><th>Activity</th><th>Destination</th><th>Schedule</th><th>Capacity</th><th><span class="visually-hidden">Respond</span></th></tr>
+        </thead>
+        <tbody>
+          {% for ar in activity_requests %}
+            <tr>
+              <td data-label="Requester">
+                <a class="bt-name" href="{{ url_for('profile.profile', user_id=ar.requester_id) }}">{{ ar.requester_name }}</a>
+                <div class="muted">{{ ar.requested_at.strftime("%d %b, %H:%M") }}</div>
+              </td>
+              <td data-label="Activity"><strong>{{ ar.activity_title }}</strong></td>
+              <td data-label="Destination">{{ ar.city }}<div class="muted">{{ ar.country }}</div></td>
+              <td data-label="Schedule" class="nowrap">{{ ar.start_time.strftime("%d %b %Y, %H:%M") }}</td>
+              <td data-label="Capacity" class="nowrap"><strong>{{ ar.joined_count }}</strong> / {{ ar.max_participants }}</td>
+              <td data-label="Respond">
+                <div class="nt-actions">
+                  <form method="POST" action="{{ url_for('activity.respond_activity_request', activity_id=ar.activity_id, requester_id=ar.requester_id, action='accept') }}">
+                    <button type="submit" class="nt-accept">Accept</button>
+                  </form>
+                  <form method="POST" action="{{ url_for('activity.respond_activity_request', activity_id=ar.activity_id, requester_id=ar.requester_id, action='reject') }}">
+                    <button type="submit" class="nt-reject">Reject</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="hint">No pending activity join requests.</p>
+  {% endif %}
+
+  <h2 class="ac-heading">Your activity request updates <span class="tab-count">{{ my_activity_requests|length }}</span></h2>
+
+  {% if my_activity_requests %}
+    <div class="table-wrap">
+      <table class="buddy-table nt-table">
+        <thead>
+          <tr><th>Activity</th><th>Organizer</th><th>Destination</th><th>Schedule</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for mr in my_activity_requests %}
+            <tr>
+              <td data-label="Activity"><strong>{{ mr.activity_title }}</strong></td>
+              <td data-label="Organizer">
+                <a class="bt-name" href="{{ url_for('profile.profile', user_id=mr.organizer_id) }}">{{ mr.organizer_name }}</a>
+              </td>
+              <td data-label="Destination">{{ mr.city }}<div class="muted">{{ mr.country }}</div></td>
+              <td data-label="Schedule" class="nowrap">{{ mr.start_time.strftime("%d %b %Y, %H:%M") }}</td>
+              <td data-label="Status">
+                {% if mr.status == "joined" %}
+                  <span class="badge badge-accepted">Accepted / Joined</span>
+                {% elif mr.status == "rejected" %}
+                  <span class="badge badge-rejected">Rejected</span>
+                {% else %}
+                  <span class="badge badge-pending">Pending</span>
+                {% endif %}
+              </td>
+              <td data-label="Link">
+                <a href="{{ url_for('activity.list_activities') }}">View activities</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="hint">You have not sent any activity join requests yet. <a href="{{ url_for('activity.list_activities') }}">Browse shared activities</a>.</p>
+  {% endif %}
 {% endblock %}

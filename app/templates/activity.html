@@ -76,7 +76,7 @@
   {% else %}
     <div class="hint">
       <a href="{{ url_for('auth.login') }}">Log in</a> or
-      <a href="{{ url_for('auth.register') }}">sign up</a> to create or join shared activities with matched travelers.
+      <a href="{{ url_for('auth.register') }}">sign up</a> to create or join shared activities.
     </div>
   {% endif %}
 
@@ -96,7 +96,13 @@
             <div class="ac-head">
               <h3 class="ac-title">{{ a.title }}</h3>
               <div class="ac-badges">
-                {% if a.my_status == "joined" %}<span class="badge badge-joined">Joined</span>{% endif %}
+                {% if a.my_status == "joined" %}
+                  <span class="badge badge-joined">Joined</span>
+                {% elif a.my_status == "pending" %}
+                  <span class="badge badge-pending">Pending Approval</span>
+                {% elif a.my_status == "rejected" %}
+                  <span class="badge badge-rejected">Rejected</span>
+                {% endif %}
                 <span class="badge badge-{{ a.status }}">{{ a.status }}</span>
               </div>
             </div>
@@ -123,6 +129,11 @@
 
               <div class="ac-actions">
                 {% if viewer_id and viewer_id == a.organizer_id %}
+                  {% if a.pending_count %}
+                    <a class="badge badge-pending" href="{{ url_for('notifications.index') }}">
+                      {{ a.pending_count }} pending request{{ "s" if a.pending_count != 1 }}
+                    </a>
+                  {% endif %}
                   {# Edit: the same form as before, shown in a centred window (<dialog>). It posts to the same route. #}
                   <button type="button" class="ac-btn" data-open-dialog="edit-{{ a.activity_id }}">Edit</button>
                   <dialog class="ac-dialog" id="edit-{{ a.activity_id }}" aria-labelledby="edit-title-{{ a.activity_id }}">
@@ -185,15 +196,17 @@
                     <form method="POST" action="{{ url_for('activity.leave_activity', activity_id=a.activity_id) }}">
                       <button type="submit" class="ac-btn">Leave</button>
                     </form>
+                  {% elif a.my_status == "pending" %}
+                    <form method="POST" action="{{ url_for('activity.leave_activity', activity_id=a.activity_id) }}">
+                      <button type="submit" class="ac-btn">Cancel Request</button>
+                    </form>
                   {% elif a.status == "active" %}
                     {% if a.joined_count >= a.max_participants %}
                       <span class="muted">Full</span>
-                    {% elif a.has_accepted_match %}
-                      <form method="POST" action="{{ url_for('activity.join_activity', activity_id=a.activity_id) }}">
-                        <button type="submit" class="ac-btn ac-join">Join</button>
-                      </form>
                     {% else %}
-                      <span class="muted">Accepted match required</span>
+                      <form method="POST" action="{{ url_for('activity.join_activity', activity_id=a.activity_id) }}">
+                        <button type="submit" class="ac-btn ac-join">Request to Join</button>
+                      </form>
                     {% endif %}
                   {% endif %}
                 {% else %}
