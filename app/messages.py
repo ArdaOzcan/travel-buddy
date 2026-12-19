@@ -16,6 +16,7 @@ from flask import (
 
 from .auth import login_required
 from .db import get_db_connection
+from .group_chat import MIN_GROUP_SIZE
 
 messages_bp = Blueprint("messages", __name__)
 
@@ -111,10 +112,69 @@ def inbox():
                 {"uid": user_id},
             )
             chats = cur.fetchall()
+
+            # Group chats: trips I own or am matched with, that have 3+ travelers.
+            cur.execute(
+                """
+                WITH my_groups AS (
+                    SELECT trip_id                     -- trips I own
+                    FROM Trip
+                    WHERE user_id = %(uid)s
+                    UNION
+                    SELECT CASE WHEN mine.trip_id = m.requester_trip_id
+                                THEN m.target_trip_id
+                                ELSE m.requester_trip_id
+                           END                          -- trips one of my trips is matched with
+                    FROM Match m
+                    JOIN Trip mine ON mine.trip_id IN (m.requester_trip_id, m.target_trip_id)
+                    WHERE m.status = 'accepted'
+                      AND mine.user_id = %(uid)s
+                )
+                SELECT g.trip_id,
+                       d.name AS city,
+                       c.name AS country,
+                       t.start_date, t.end_date,
+                       owner.first_name || ' ' || owner.last_name AS organizer_name,
+                       size.members,
+                       last_msg.content AS last_content,
+                       last_msg.sent_at AS last_sent_at,
+                       (last_msg.sender_id = %(uid)s) AS last_is_mine
+                FROM my_groups g
+                JOIN Trip t        ON t.trip_id = g.trip_id
+                JOIN "User" owner  ON owner.user_id = t.user_id
+                JOIN Destination d ON d.destination_id = t.destination_id
+                JOIN Country c     ON c.country_id = d.country_id
+                CROSS JOIN LATERAL (
+                    SELECT 1 + COUNT(DISTINCT other.user_id) AS members
+                    FROM Match m
+                    JOIN Trip other
+                      ON other.trip_id = CASE WHEN m.requester_trip_id = g.trip_id
+                                              THEN m.target_trip_id
+                                              ELSE m.requester_trip_id
+                                         END
+                    WHERE m.status = 'accepted'
+                      AND g.trip_id IN (m.requester_trip_id, m.target_trip_id)
+                      AND other.user_id <> t.user_id
+                ) size
+                LEFT JOIN LATERAL (
+                    SELECT content, sent_at, sender_id
+                    FROM TripMessage
+                    WHERE trip_id = g.trip_id
+                    ORDER BY sent_at DESC, trip_message_id DESC
+                    LIMIT 1
+                ) last_msg ON TRUE
+                WHERE size.members >= %(min_size)s      -- 3+ travelers
+                   OR last_msg.sent_at IS NOT NULL      -- or the chat was already started 
+                ORDER BY last_msg.sent_at DESC NULLS LAST, t.start_date;
+                """,
+                {"uid": user_id, "min_size": MIN_GROUP_SIZE},
+            )
+            groups = cur.fetchall()
+
     finally:
         conn.close()
 
-    return render_template("messages.html", chats=chats)
+    return render_template("messages.html", chats=chats, groups=groups)
 
 
 def _load_match_for_user(cur, match_id, user_id):

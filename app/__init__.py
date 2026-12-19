@@ -11,6 +11,7 @@ from .notifications import notifications_bp
 from .profile import profile_bp
 from .recommendations import recommendations_bp
 from .trips import trips_bp
+from .group_chat import group_chat_blueprint
 
 app = Flask(__name__)
 app.secret_key = os.getenv("JWT_SECRET_KEY", "dev-secret-key")
@@ -65,3 +66,4 @@ app.register_blueprint(destination_bp)
 app.register_blueprint(activity_bp)
 app.register_blueprint(messages_bp)
 app.register_blueprint(admin_bp)
+app.register_blueprint(group_chat_blueprint)

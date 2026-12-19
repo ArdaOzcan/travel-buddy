@@ -17,6 +17,7 @@ from psycopg.rows import dict_row
 from .auth import login_required
 from .db import get_db_connection
 from .recommendations import get_recommendations_data
+from .group_chat import is_group_chat_open, get_group_members
 
 trips_bp = Blueprint("trips", __name__)
 
@@ -130,6 +131,16 @@ def get_trip(trip_id: int):
                             "state": _get_match_state(r),
                         }
                     )
+
+
+            # Group chat button: shown to members when the group chat is open.
+            group_size = 0
+            if user_id is not None:
+                members = get_group_members(cur, trip_id)
+                is_member = any(m["user_id"] == user_id for m in members)
+                if is_member and is_group_chat_open(cur, trip_id, members):
+                    group_size = len(members)
+
     except psycopg.Error:
         abort(500)
     finally:
@@ -138,7 +149,7 @@ def get_trip(trip_id: int):
     trip_data["start_date"] = _format_date(trip_data["start_date"])
     trip_data["end_date"] = _format_date(trip_data["end_date"])
 
-    return render_template("trip.html", overlaps=overlaps, **trip_data)
+    return render_template("trip.html", overlaps=overlaps,group_size=group_size, **trip_data)
 
 
 @trips_bp.route("/trips/<int:trip_id>/match/cancel", methods=["POST"])
