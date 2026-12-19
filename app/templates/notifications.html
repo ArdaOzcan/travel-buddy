@@ -1,40 +1,40 @@
 {% extends "base.html" %}
 {% block title %}Notifications — Travel Buddy{% endblock %}
 
-{% block extra_css %}
-  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-  th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
-  button { padding: 0.4rem 0.7rem; font-size: 0.9rem; }
-{% endblock %}
-
 {% block content %}
   <h1>Notifications</h1>
-  <h2>Incoming match requests ({{ requests|length }})</h2>
+  <h2 class="ac-heading">Incoming match requests <span class="tab-count">{{ requests|length }}</span></h2>
 
   {% if requests %}
-    <table>
-      <tr>
-        <th>From</th><th>Destination</th><th>Their dates</th><th>My dates</th><th>Received</th><th></th>
-      </tr>
-      {% for r in requests %}
-      <tr>
-        <td><a href="{{ url_for('profile.profile', user_id=r.requester_id) }}">{{ r.requester_name }}</a></td>
-        <td>{{ r.city }}, {{ r.country }}</td>
-        <td>{{ r.their_start }} – {{ r.their_end }}</td>
-        <td>{{ r.my_start }} – {{ r.my_end }}</td>
-        <td>{{ r.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
-        <td>
-          <form method="POST" action="{{ url_for('notifications.respond', match_id=r.match_id, action='accept') }}" style="display:inline">
-            <button type="submit">Accept</button>
-          </form>
-          <form method="POST" action="{{ url_for('notifications.respond', match_id=r.match_id, action='reject') }}" style="display:inline">
-            <button type="submit">Reject</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </table>
+    <div class="table-wrap">
+      <table class="buddy-table nt-table">
+        <thead>
+          <tr><th>From</th><th>Destination</th><th>Their dates</th><th>Your dates</th><th>Received</th><th><span class="visually-hidden">Respond</span></th></tr>
+        </thead>
+        <tbody>
+          {% for r in requests %}
+            <tr>
+              <td data-label="From"><a class="bt-name" href="{{ url_for('profile.profile', user_id=r.requester_id) }}">{{ r.requester_name }}</a></td>
+              <td data-label="Destination">{{ r.city }}<div class="muted">{{ r.country }}</div></td>
+              <td data-label="Their dates" class="nowrap">{{ r.their_start.strftime("%d %b") }} – {{ r.their_end.strftime("%d %b %Y") }}</td>
+              <td data-label="Your dates" class="nowrap">{{ r.my_start.strftime("%d %b") }} – {{ r.my_end.strftime("%d %b %Y") }}</td>
+              <td data-label="Received" class="nowrap muted">{{ r.created_at.strftime("%d %b, %H:%M") }}</td>
+              <td data-label="Respond">
+                <div class="nt-actions">
+                  <form method="POST" action="{{ url_for('notifications.respond', match_id=r.match_id, action='accept') }}">
+                    <button type="submit" class="nt-accept">Accept</button>
+                  </form>
+                  <form method="POST" action="{{ url_for('notifications.respond', match_id=r.match_id, action='reject') }}">
+                    <button type="submit" class="nt-reject">Reject</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% else %}
-    <p>No new match requests.</p>
+    <p class="hint">No new match requests.</p>
   {% endif %}
 {% endblock %}

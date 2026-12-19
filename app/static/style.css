@@ -962,3 +962,13 @@ body {
   border-top: 1px solid var(--line);
   box-shadow: 0 -10px 16px -14px rgba(19, 35, 58, 0.35);
 }
+
+/* ---------- Notifications ---------- */
+.nt-actions { display: flex; gap: 0.5rem; align-items: center; }
+.nt-actions form { margin: 0; }
+.page .nt-accept, .page .nt-reject { height: 2.4rem; padding: 0 1.1rem; font-size: 0.95rem; }
+.page td .nt-accept { background: var(--btn-bg); color: var(--btn-ink); border-color: var(--btn-bg); }
+.page td .nt-accept:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); transform: none; box-shadow: none; }
+.page td .nt-reject { background: var(--bg); color: var(--error-ink); border: 1px solid var(--line-strong); }
+.page td .nt-reject:hover { background: var(--error-bg); border-color: var(--error-ink); color: var(--error-ink); transform: none; box-shadow: none; }
+.page .nt-table td { vertical-align: middle; }
