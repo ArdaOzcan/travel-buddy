@@ -15,8 +15,8 @@
   ] %}
 
   {# Open reports first: it is the number that asks for action #}
-  <a class="ad-alert{{ ' is-clear' if not stats.open_reports }}" href="{{ url_for('admin.users') }}">
-    <b>{{ stats.open_reports }}</b>
+  <a class="ad-alert{{ ' is-clear' if not stats.open_reports }}" href="{{ url_for('admin.reports') }}">
+    <b>{{ "Review them on the Reports page" if stats.open_reports else "Nothing to review" }}</b>
     <span>open report{{ "s" if stats.open_reports != 1 }}<small>{{ "Users with open reports are listed first on the Users page" if stats.open_reports else "Nothing to review" }}</small></span>
   </a>
 

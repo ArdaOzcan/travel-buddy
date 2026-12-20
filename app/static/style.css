@@ -1281,3 +1281,10 @@ body {
 .page .badge-resolved  { background: #DCF3E3; color: #1D6B3A; }
 .page .badge-dismissed { background: #EDEFF2; color: #4B5563; }
 .page form.report-msg button { color: var(--muted); }
+
+
+/* Admin: reports */
+.page table.ad-reports td { vertical-align: top; padding-top: 0.6rem; padding-bottom: 0.6rem; }
+.ad-decision { display: flex; flex-direction: column; gap: 0.35rem; min-width: 14rem; }
+.page table.admin .ad-decision textarea { width: 100%; padding: 0.35rem 0.45rem; font-size: 0.9rem; resize: vertical; }
+.page .ad-decision .ad-save { align-self: flex-start; }
