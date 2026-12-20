@@ -287,6 +287,26 @@ def country_cities(country_id):
     return jsonify([{"id": r["destination_id"], "name": r["name"]} for r in rows])
 
 
+def find_overlapping_trip(cur, user_id, start_dt, end_dt, exclude_trip_id=None):
+    """Returns one of the user's trips whose dates overlap these dates, or None.
+    Back-to-back trips are allowed: a trip may start on the day another one ends (travel day)."""
+    cur.execute(
+        """
+        SELECT t.trip_id, t.start_date, t.end_date, d.name AS city
+        FROM Trip t
+        JOIN Destination d ON d.destination_id = t.destination_id
+        WHERE t.user_id = %(user_id)s
+          AND t.start_date < %(end)s
+          AND t.end_date   > %(start)s
+          AND (%(exclude)s::int IS NULL OR t.trip_id <> %(exclude)s::int)
+        ORDER BY t.start_date
+        LIMIT 1;
+        """,
+        {"user_id": user_id, "start": start_dt, "end": end_dt, "exclude": exclude_trip_id},
+    )
+    return cur.fetchone()
+
+
 @trips_bp.route("/trips", methods=["POST"])
 @login_required
 def create_trip():
@@ -315,6 +335,18 @@ def create_trip():
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+
+            #a traveler cannot be on two trips at the same time
+            clash = find_overlapping_trip(cur, user_id, start_dt, end_dt)
+            if clash:
+                flash(
+                    f"You already have a trip to {clash['city']} from "
+                    f"{clash['start_date']:%d %b %Y} to {clash['end_date']:%d %b %Y}. "
+                    "Trips can't overlap, choose other dates or edit that trip.",
+                    "error",
+                )
+                return redirect(url_for("trips.index"))
+                        
             cur.execute(
                 """
                 INSERT INTO Trip (user_id, destination_id, start_date, end_date, travel_style)
