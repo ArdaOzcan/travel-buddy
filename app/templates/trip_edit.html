@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Edit trip to {{ trip.city }} — Travel Buddy{% endblock %}
+
+{% block content %}
+  <p class="chat-back"><a href="{{ url_for('trips.my_trips') }}">← My Trips</a></p>
+
+  <form class="st-plain-card rp-form" method="POST" action="{{ url_for('trips.edit_trip', trip_id=trip.trip_id) }}">
+    <h1>Edit trip</h1>
+    <p><b>{{ trip.city }}</b>, {{ trip.country_name }}
+      <span class="muted">· To go somewhere else, plan a new trip.</span></p>
+
+    <div class="st-grid">
+      <div class="st-field">
+        <label for="start_date">Start date</label>
+        {# An ongoing trip keeps its past start date, so the "min" is only set before the trip starts #}
+        <input id="start_date" type="date" name="start_date" required value="{{ form.start_date }}"
+               {% if trip.start_date >= today %}min="{{ today.isoformat() }}"{% endif %}>
+      </div>
+      <div class="st-field">
+        <label for="end_date">End date</label>
+        <input id="end_date" type="date" name="end_date" required value="{{ form.end_date }}" min="{{ today.isoformat() }}">
+      </div>
+      <div class="st-field">
+        <label for="budget">Budget in USD <span class="muted">(optional)</span></label>
+        <input id="budget" type="number" name="budget" min="0" step="0.01" placeholder="e.g. 1500"
+               value="{{ form.budget if form.budget is not none else '' }}">
+      </div>
+      <div class="st-field">
+        <label for="travel_style">Travel style</label>
+        <select id="travel_style" name="travel_style" required>
+          {% for s in travel_styles %}<option value="{{ s }}" {{ "selected" if form.travel_style == s }}>{{ s|capitalize }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="st-field">
+        <label for="visibility">Who can see this trip</label>
+        <select id="visibility" name="visibility" required>
+          <option value="public" {{ "selected" if form.visibility == "public" }}>Public: other travelers can find and match it</option>
+          <option value="private" {{ "selected" if form.visibility == "private" }}>Private: only you</option>
+        </select>
+      </div>
+    </div>
+
+    <p class="st-help">Your matches and chats for this trip stay as they are.</p>
+
+    <div class="st-actions">
+      <button type="submit">Save changes</button>
+      <a class="pf-btn pf-btn--ghost" href="{{ url_for('trips.my_trips') }}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

@@ -68,6 +68,7 @@
   <span class="pf-trip-actions">
     <a class="ds-action{{ ' is-match' if match }}" href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">{{ "View & match" if match else "Details" }}</a>
     {% if is_own_profile %}
+      <a class="ds-action" href="{{ url_for('trips.edit_trip', trip_id=t.trip_id) }}">Edit</a>
       <form method="POST" action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}">
         <button type="submit" class="tt-delete">Delete</button>
       </form>
