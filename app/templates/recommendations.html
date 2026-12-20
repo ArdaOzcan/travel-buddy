@@ -70,7 +70,10 @@
   {# ---------- 1. Travel buddies (logged-in users) ---------- #}
   {% if session.get("user_id") %}
     <section aria-labelledby="sec-buddies">
-      <h2 id="sec-buddies">Travel buddies for your trips</h2>
+      <div class="section-head">
+        <h2 id="sec-buddies">Travel buddies for your trips</h2>
+        <a href="{{ url_for('buddies.find_buddies') }}">See all buddies, trip by trip →</a>
+      </div>
       <p class="muted">Other travelers going to the same place on overlapping dates. Travelers who share more of your interests come first.</p>
 
       {% if not has_upcoming_trip %}

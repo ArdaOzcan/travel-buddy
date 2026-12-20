@@ -5,6 +5,7 @@ from flask import Flask, jsonify, render_template, request
 from .activity import activity_bp
 from .admin import admin_bp
 from .auth import auth_bp
+from .buddies import buddies_bp
 from .destination import destination_bp
 from .messages import messages_bp
 from .notifications import notifications_bp
@@ -74,3 +75,4 @@ app.register_blueprint(messages_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(group_chat_blueprint)
 app.register_blueprint(reports_bp)
+app.register_blueprint(buddies_bp)

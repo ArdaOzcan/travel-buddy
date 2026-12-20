@@ -68,6 +68,15 @@ def _get_match_state(r):
     return None  # nothing yet, show the Match button
 
 
+def _back(default_url):
+    """After a match button: go back to the page the button was on (form field "next"),
+    but only to a page of this site, otherwise to default_url."""
+    next_url = request.form.get("next", "")
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return redirect(next_url)
+    return redirect(default_url)
+
+
 @trips_bp.route("/trips/<int:trip_id>", methods=["GET"])
 def get_trip(trip_id: int):
     user_id = session.get("user_id")
@@ -207,7 +216,7 @@ def cancel_match_request(trip_id: int):
         flash("Cancelled match request.", "success")
     else:
         flash("No pending match request to cancel.", "error")
-    return redirect(url_for("trips.get_trip", trip_id=trip_id))
+    return _back(url_for("trips.get_trip", trip_id=trip_id))
 
 
 @trips_bp.route("/trips/<int:trip_id>/match", methods=["POST"])
@@ -273,23 +282,70 @@ def match_trip(trip_id: int):
         conn.close()
 
     flash("It's a match!" if accepted else "Match request sent!")
-    return redirect(url_for("trips.get_trip", trip_id=trip_id))
+    return _back(url_for("trips.get_trip", trip_id=trip_id))
 
+
+
+@trips_bp.route("/matches/<int:match_id>/unmatch", methods=["POST"])
+@login_required
+def unmatch(match_id):
+    user_id = session["user_id"]
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            # Only one of the two travelers of an accepted match can remove it.
+            # The chat messages of the match are removed with it (Message: ON DELETE CASCADE).
+            cur.execute(
+                """
+                DELETE FROM Match m
+                USING Trip t1, Trip t2
+                WHERE m.match_id = %(match_id)s
+                  AND m.status = 'accepted'
+                  AND t1.trip_id = m.requester_trip_id
+                  AND t2.trip_id = m.target_trip_id
+                  AND %(user_id)s IN (t1.user_id, t2.user_id);
+                """,
+                {"match_id": match_id, "user_id": user_id},
+            )
+            deleted = cur.rowcount > 0
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return _back(url_for("trips.my_trips"))
+    finally:
+        conn.close()
+
+    if deleted:
+        flash("You are no longer matched. Your private chat with this traveler was deleted.", "success")
+    else:
+        flash("Only your own accepted matches can be removed.", "error")
+    return _back(url_for("trips.my_trips"))
 
 @trips_bp.route("/countries/<int:country_id>/cities", methods=["GET"])
 def country_cities(country_id):
     conn = get_db_connection()
     try:
         with conn.cursor() as cur:
+            # trips = how many trips go there, so the form can list popular cities first
             cur.execute(
-                "SELECT destination_id, name FROM Destination "
-                "WHERE country_id = %s ORDER BY name",
+                """
+                SELECT d.destination_id, d.name, COUNT(t.trip_id) AS trips
+                FROM Destination d
+                LEFT JOIN Trip t ON t.destination_id = d.destination_id
+                WHERE d.country_id = %s
+                GROUP BY d.destination_id, d.name
+                ORDER BY d.name;
+                """,
                 (country_id,),
             )
             rows = cur.fetchall()
     finally:
         conn.close()
-    return jsonify([{"id": r["destination_id"], "name": r["name"]} for r in rows])
+    return jsonify(
+        [{"id": r["destination_id"], "name": r["name"], "trips": r["trips"]} for r in rows]
+    )
 
 
 def find_overlapping_trip(cur, user_id, start_dt, end_dt, exclude_trip_id=None):

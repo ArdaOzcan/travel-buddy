@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Find buddies — Travel Buddy{% endblock %}
+
+{% macro dmy(d) %}{{ d.strftime("%d %b %Y") }}{% endmacro %}
+
+{% macro avatar(b) %}
+  {% set photo = b.profile_photo_url|photo_src %}
+  {% set ini = ((b.first_name or '')[:1] ~ (b.last_name or '')[:1])|upper %}
+  {% if photo %}
+    <img class="lb-avatar bd-photo" src="{{ photo }}" alt="" referrerpolicy="no-referrer"
+         onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';">
+    <span class="lb-avatar" style="display: none;" aria-hidden="true">{{ ini }}</span>
+  {% else %}
+    <span class="lb-avatar" aria-hidden="true">{{ ini }}</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro stars(b) -%}
+  {% if b.review_count > 0 %}
+    <span class="stars" role="img" aria-label="{{ b.avg_rating }} out of 5 stars">
+      <span class="stars-base">★★★★★</span>
+      <span class="stars-fill" style="width: {{ (b.avg_rating / 5 * 100)|round(1) }}%">★★★★★</span>
+    </span>
+    <span class="muted">{{ b.avg_rating }} ({{ b.review_count }})</span>
+  {% else %}<span class="muted">No reviews</span>{% endif %}
+{%- endmacro %}
+
+{# The match buttons post to the trip routes; "next" brings the user back to this trip on this page. #}
+{% macro match_actions(t, b) %}
+  {% set here = url_for('buddies.find_buddies') ~ '#trip-' ~ t.trip_id %}
+  {% if b.state == "accepted" %}
+    <span class="badge badge-accepted">Matched</span>
+    <a class="ds-action is-match" href="{{ url_for('messages.conversation', match_id=b.match_id) }}">Open chat</a>
+  {% elif b.state == "pending" %}
+    <span class="badge badge-pending">Requested</span>
+    <form method="POST" action="{{ url_for('trips.cancel_match_request', trip_id=b.their_trip_id) }}">
+      <input type="hidden" name="my_trip_id" value="{{ t.trip_id }}">
+      <input type="hidden" name="next" value="{{ here }}">
+      <button type="submit" class="ac-btn">Cancel request</button>
+    </form>
+  {% elif b.state == "rejected" %}
+    <span class="badge badge-rejected">Declined</span>
+  {% else %}
+    <form method="POST" action="{{ url_for('trips.match_trip', trip_id=b.their_trip_id) }}">
+      <input type="hidden" name="my_trip_id" value="{{ t.trip_id }}">
+      <input type="hidden" name="next" value="{{ here }}">
+      <button type="submit" class="ac-btn ac-join">{{ "Accept their request" if b.state == "incoming" else "Request match" }}</button>
+    </form>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Find buddies</h1>
+      <p class="muted bd-lead">Travelers going to the same place as you, at the same time.</p>
+    </div>
+    <a class="btn-link primary" href="{{ url_for('trips.index') }}">+ Plan a trip</a>
+  </div>
+
+  {% for t in trips %}
+    <section class="bd-trip" id="trip-{{ t.trip_id }}" aria-labelledby="bd-title-{{ t.trip_id }}">
+      <h2 class="ds-heading" id="bd-title-{{ t.trip_id }}">
+        <a href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">{{ t.city }}</a>
+        <span class="ds-count" title="travelers on these dates">{{ t.total }}</span>
+      </h2>
+      <p class="muted bd-sub">{{ t.country }} · your trip {{ dmy(t.start_date) }} – {{ dmy(t.end_date) }}</p>
+
+      {% if t.buddies %}
+        <ul class="ds-cards">
+          {% for b in t.buddies %}
+            <li class="ds-card">
+              <div class="ds-card-head">
+                {{ avatar(b) }}
+                <div>
+                  <a class="bt-name" href="{{ url_for('profile.profile', user_id=b.their_user_id) }}">{{ b.name }}</a>
+                  <div class="ds-rating">{{ stars(b) }}</div>
+                </div>
+              </div>
+              <div class="ds-card-dates">{{ dmy(b.start_date) }} – {{ dmy(b.end_date) }} <span class="muted">· {{ (b.travel_style or "")|capitalize }}</span></div>
+              <div class="ds-card-meta">
+                <span class="rec-status is-soon">{{ b.overlap_days }} day{{ "s" if b.overlap_days != 1 }} together</span>
+                <span class="muted">{{ b.shared_interests }} shared interest{{ "s" if b.shared_interests != 1 }}</span>
+              </div>
+              <div class="ds-card-foot bd-actions">
+                <a class="ds-action" href="{{ url_for('profile.profile', user_id=b.their_user_id) }}">Profile</a>
+                <a class="ds-action" href="{{ url_for('trips.get_trip', trip_id=b.their_trip_id) }}">View trip</a>
+                {{ match_actions(t, b) }}
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if t.total > per_trip_limit %}
+          <p class="muted bd-more">Showing the best {{ per_trip_limit }} of {{ t.total }} travelers (people you have not contacted yet and with more shared interests first).</p>
+        {% endif %}
+      {% else %}
+        <p class="hint">No one else is going to {{ t.city }} on these dates yet. Check again later, or look at the
+          <a href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">{{ t.city }} page</a> for other dates.</p>
+      {% endif %}
+    </section>
+  {% else %}
+    <p class="hint">You have no upcoming trips. <a href="{{ url_for('trips.index') }}"><strong>Plan a trip</strong></a> to see who travels to the same place at the same time.</p>
+  {% endfor %}
+{% endblock %}
