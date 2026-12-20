@@ -47,14 +47,29 @@ def list_activities():
     return _render_activities()
 
 
+def _redirect_after_action(activity_id: int, default_endpoint: str = "activity.list_activities"):
+    next_page = request.form.get("next", "").strip()
+    if next_page == "detail":
+        return redirect(url_for("activity.activity_detail", activity_id=activity_id))
+    if next_page == "activities":
+        return redirect(url_for("activity.list_activities"))
+    if next_page == "notifications":
+        return redirect(url_for("notifications.index"))
+    return redirect(url_for(default_endpoint))
+
+
 def _show_form_again(target):
     """After a form error: show the page again with that form open and the typed values kept.
     target is "new" for the create form, or the activity_id of the edit window."""
-    return _render_activities({"target": target, **request.form.to_dict()}, 400)
+    form_data = {"target": target, **request.form.to_dict()}
+    if request.form.get("next", "").strip() == "detail" and isinstance(target, int):
+        return _render_activity_detail(target, form_data, 400)
+    return _render_activities(form_data, 400)
 
 
 def _render_activities(activity_form=None, status_code=200):
     viewer_id = session.get("user_id")
+    row_limit = 25 if viewer_id is None else 100
 
     conn = get_db_connection()
     try:
@@ -100,7 +115,8 @@ def _render_activities(activity_form=None, status_code=200):
                        ON my_ap.activity_id = a.activity_id
                       AND my_ap.user_id = %(viewer_id)s
                 WHERE (
-                    a.status = 'active'
+                    %(viewer_id)s IS NULL
+                    AND a.status = 'active'
                     AND a.start_time >= CURRENT_TIMESTAMP
                     AND u.account_status <> 'suspended'
                 )
@@ -109,6 +125,16 @@ def _render_activities(activity_form=None, status_code=200):
                     AND (
                         a.organizer_id = %(viewer_id)s
                         OR my_ap.status IN ('joined', 'pending', 'rejected')
+                        OR (
+                            a.status = 'active'
+                            AND a.start_time >= CURRENT_TIMESTAMP
+                            AND u.account_status <> 'suspended'
+                            AND a.destination_id IN (
+                                SELECT t.destination_id
+                                FROM Trip t
+                                WHERE t.user_id = %(viewer_id)s
+                            )
+                        )
                     )
                 )
                 ORDER BY
@@ -117,9 +143,9 @@ def _render_activities(activity_form=None, status_code=200):
                     (a.status = 'active') DESC,
                     a.start_time ASC,
                     a.activity_id DESC
-                LIMIT 100;
+                LIMIT %(limit)s;
                 """,
-                {"viewer_id": viewer_id},
+                {"viewer_id": viewer_id, "limit": row_limit},
             )
             activities = cur.fetchall()
 
@@ -153,6 +179,121 @@ def _render_activities(activity_form=None, status_code=200):
         activities=activities,
         user_trips=user_trips,
         viewer_id=viewer_id,
+        activity_form=activity_form,
+    ), status_code
+
+
+@activity_bp.route("/activities/<int:activity_id>", methods=["GET"])
+def activity_detail(activity_id: int):
+    return _render_activity_detail(activity_id)
+
+
+def _render_activity_detail(activity_id: int, activity_form=None, status_code=200):
+    viewer_id = session.get("user_id")
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT a.activity_id,
+                       a.organizer_id,
+                       a.destination_id,
+                       a.title,
+                       a.description,
+                       a.start_time,
+                       a.end_time,
+                       a.meeting_point,
+                       a.estimated_cost,
+                       a.max_participants,
+                       a.status,
+                       a.created_at,
+                       d.name   AS city,
+                       d.region AS region,
+                       c.name   AS country_name,
+                       u.first_name || ' ' || u.last_name AS organizer_name,
+                       u.travel_style                     AS organizer_travel_style,
+                       COALESCE(pc.joined_count, 0)       AS joined_count,
+                       COALESCE(pend.pending_count, 0)    AS pending_count,
+                       my_ap.status                       AS my_status
+                FROM Activity a
+                JOIN Destination d ON d.destination_id = a.destination_id
+                JOIN Country c     ON c.country_id = d.country_id
+                JOIN "User" u      ON u.user_id = a.organizer_id
+                LEFT JOIN (
+                    SELECT activity_id, COUNT(*) AS joined_count
+                    FROM ActivityParticipant
+                    WHERE status = 'joined'
+                    GROUP BY activity_id
+                ) pc ON pc.activity_id = a.activity_id
+                LEFT JOIN (
+                    SELECT activity_id, COUNT(*) AS pending_count
+                    FROM ActivityParticipant
+                    WHERE status = 'pending'
+                    GROUP BY activity_id
+                ) pend ON pend.activity_id = a.activity_id
+                LEFT JOIN ActivityParticipant my_ap
+                       ON my_ap.activity_id = a.activity_id
+                      AND my_ap.user_id = %(viewer_id)s
+                WHERE a.activity_id = %(activity_id)s;
+                """,
+                {"activity_id": activity_id, "viewer_id": viewer_id},
+            )
+            activity = cur.fetchone()
+            if activity is None:
+                abort(404)
+
+            cur.execute(
+                """
+                SELECT u.user_id,
+                       u.first_name || ' ' || u.last_name AS full_name,
+                       u.travel_style,
+                       ap.joined_at,
+                       (u.user_id = %(organizer_id)s)     AS is_organizer
+                FROM ActivityParticipant ap
+                JOIN "User" u ON u.user_id = ap.user_id
+                WHERE ap.activity_id = %(activity_id)s
+                  AND ap.status = 'joined'
+                ORDER BY (u.user_id = %(organizer_id)s) DESC, ap.joined_at ASC;
+                """,
+                {
+                    "activity_id": activity_id,
+                    "organizer_id": activity["organizer_id"],
+                },
+            )
+            participants = cur.fetchall()
+
+            is_organizer = viewer_id is not None and viewer_id == activity["organizer_id"]
+            pending_requests = []
+            if is_organizer:
+                cur.execute(
+                    """
+                    SELECT u.user_id,
+                           u.first_name || ' ' || u.last_name AS full_name,
+                           u.travel_style,
+                           ap.joined_at AS requested_at
+                    FROM ActivityParticipant ap
+                    JOIN "User" u ON u.user_id = ap.user_id
+                    WHERE ap.activity_id = %s
+                      AND ap.status = 'pending'
+                    ORDER BY ap.joined_at ASC;
+                    """,
+                    (activity_id,),
+                )
+                pending_requests = cur.fetchall()
+    except psycopg.Error as exc:
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("activity.list_activities"))
+    finally:
+        conn.close()
+
+    return render_template(
+        "activity_detail.html",
+        activity=activity,
+        participants=participants,
+        pending_requests=pending_requests,
+        viewer_id=viewer_id,
+        is_organizer=is_organizer,
         activity_form=activity_form,
     ), status_code
 
@@ -436,7 +577,7 @@ def update_activity(activity_id: int):
         conn.close()
 
     flash("Activity updated.", "success")
-    return redirect(url_for("activity.list_activities"))
+    return _redirect_after_action(activity_id)
 
 
 @activity_bp.route("/activities/<int:activity_id>/cancel", methods=["POST"])
@@ -470,12 +611,12 @@ def cancel_activity(activity_id: int):
     except psycopg.Error as exc:
         conn.rollback()
         flash(f"Database error: {exc.diag.message_primary or exc}", "error")
-        return redirect(url_for("activity.list_activities"))
+        return _redirect_after_action(activity_id)
     finally:
         conn.close()
 
     flash("Activity cancelled.", "success")
-    return redirect(url_for("activity.list_activities"))
+    return _redirect_after_action(activity_id)
 
 
 @activity_bp.route("/activities/<int:activity_id>/delete", methods=["POST"])
@@ -538,12 +679,12 @@ def join_activity(activity_id: int):
             if activity["status"] != "active":
                 conn.rollback()
                 flash("You can only request to join active activities.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _redirect_after_action(activity_id)
 
             if activity["organizer_id"] == user_id:
                 conn.rollback()
                 flash("You are the organizer of this activity.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _redirect_after_action(activity_id)
 
             cur.execute(
                 """
@@ -557,11 +698,11 @@ def join_activity(activity_id: int):
             if existing is not None and existing["status"] == "joined":
                 conn.rollback()
                 flash("You have already joined this activity.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _redirect_after_action(activity_id)
             if existing is not None and existing["status"] == "pending":
                 conn.rollback()
                 flash("You already have a pending join request for this activity.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _redirect_after_action(activity_id)
 
             # Capacity check: COUNT(status='joined') < max_participants
             cur.execute(
@@ -579,7 +720,7 @@ def join_activity(activity_id: int):
                     "This activity has reached its maximum participant capacity.",
                     "error",
                 )
-                return redirect(url_for("activity.list_activities"))
+                return _redirect_after_action(activity_id)
 
             cur.execute(
                 """
@@ -598,7 +739,7 @@ def join_activity(activity_id: int):
     finally:
         conn.close()
 
-    return redirect(url_for("activity.list_activities"))
+    return _redirect_after_action(activity_id)
 
 
 @activity_bp.route(
@@ -611,12 +752,13 @@ def respond_activity_request(activity_id: int, requester_id: int, action: str):
     if action not in ("accept", "reject"):
         abort(404)
 
-    next_page = request.form.get("next", "")
-    redirect_url = (
-        url_for("activity.list_activities")
-        if next_page == "activities"
-        else url_for("notifications.index")
-    )
+    next_page = request.form.get("next", "").strip()
+    if next_page == "detail":
+        redirect_url = url_for("activity.activity_detail", activity_id=activity_id)
+    elif next_page == "activities":
+        redirect_url = url_for("activity.list_activities")
+    else:
+        redirect_url = url_for("notifications.index")
 
     conn = get_db_connection()
     try:
@@ -728,7 +870,7 @@ def leave_activity(activity_id: int):
                     "Organizers cannot leave their own activity; cancel or delete it instead.",
                     "error",
                 )
-                return redirect(url_for("activity.list_activities"))
+                return _redirect_after_action(activity_id)
 
             cur.execute(
                 """
@@ -756,7 +898,7 @@ def leave_activity(activity_id: int):
     except psycopg.Error as exc:
         conn.rollback()
         flash(f"Database error: {exc.diag.message_primary or exc}", "error")
-        return redirect(url_for("activity.list_activities"))
+        return _redirect_after_action(activity_id)
     finally:
         conn.close()
 
@@ -767,4 +909,4 @@ def leave_activity(activity_id: int):
     else:
         flash("You are not currently a participant or requester in this activity.", "error")
 
-    return redirect(url_for("activity.list_activities"))
+    return _redirect_after_action(activity_id)

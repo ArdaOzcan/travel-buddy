@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% block title %}{{ activity.title }} — Shared Activity — Travel Buddy{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <a href="{{ url_for('activity.list_activities') }}">← Back to Activities</a>
+    {% if viewer_id %}
+      <a href="{{ url_for('trips.my_trips') }}">My trips &amp; matches</a>
+    {% endif %}
+  </div>
+
+  <article class="ac-card is-{{ activity.status }}">
+    <div class="ac-date" aria-hidden="true">
+      <span class="ac-month">{{ activity.start_time.strftime("%b") }}</span>
+      <span class="ac-day">{{ activity.start_time.strftime("%d") }}</span>
+      <span class="ac-time">{{ activity.start_time.strftime("%H:%M") }}</span>
+    </div>
+
+    <div class="ac-body">
+      <div class="ac-head">
+        <h1 class="ac-title">{{ activity.title }}</h1>
+        <div class="ac-badges">
+          {% if activity.my_status == "joined" %}
+            <span class="badge badge-joined">Joined</span>
+          {% elif activity.my_status == "pending" %}
+            <span class="badge badge-pending">Pending Approval</span>
+          {% elif activity.my_status == "rejected" %}
+            <span class="badge badge-rejected">Rejected</span>
+          {% endif %}
+          <span class="badge badge-{{ activity.status }}">{{ activity.status }}</span>
+        </div>
+      </div>
+
+      <p class="ac-meta">
+        <a href="{{ url_for('destination.destination_detail', destination_id=activity.destination_id) }}">{{ activity.city }}</a>{% if activity.region and activity.region != activity.city %}, {{ activity.region }}{% endif %}, {{ activity.country_name }}
+        · organized by <a href="{{ url_for('profile.profile', user_id=activity.organizer_id) }}">{{ activity.organizer_name }}</a>
+      </p>
+
+      <p class="ac-when">
+        <span>
+          {{ activity.start_time.strftime("%a %d %b %Y, %H:%M") }}{% if activity.end_time %} – {{ activity.end_time.strftime("%d %b %Y, %H:%M") if activity.end_time.date() != activity.start_time.date() else activity.end_time.strftime("%H:%M") }}{% endif %}
+        </span>
+        {% if activity.meeting_point %}
+          <span>Meet: {{ activity.meeting_point }}</span>
+        {% endif %}
+        {% if activity.estimated_cost is not none %}
+          <span>Est. cost: ${{ "%.2f"|format(activity.estimated_cost) }}</span>
+        {% endif %}
+      </p>
+
+      {% if activity.description %}
+        <p class="ac-desc">{{ activity.description }}</p>
+      {% endif %}
+
+      <div class="ac-foot">
+        {% set pct = (activity.joined_count / activity.max_participants * 100) if activity.max_participants else 0 %}
+        <div class="ac-fill">
+          <span class="ac-bar" aria-hidden="true"><span style="width: {{ [pct, 100]|min|round(1) }}%"></span></span>
+          <span><strong>{{ activity.joined_count }}</strong> / {{ activity.max_participants }} joined</span>
+        </div>
+
+        <div class="ac-actions">
+          {% if is_organizer %}
+            <button type="button" class="ac-btn" data-open-dialog="edit-{{ activity.activity_id }}">Edit</button>
+            {% set failed = activity_form and activity_form.target == activity.activity_id %}
+            {% set ef = activity_form if failed else {
+                "title": activity.title,
+                "start_time": activity.start_time.strftime('%Y-%m-%dT%H:%M'),
+                "end_time": activity.end_time.strftime('%Y-%m-%dT%H:%M') if activity.end_time else '',
+                "status": activity.status,
+                "meeting_point": activity.meeting_point or '',
+                "estimated_cost": activity.estimated_cost if activity.estimated_cost is not none else '',
+                "max_participants": activity.max_participants,
+                "description": activity.description or ''} %}
+            <dialog class="ac-dialog" id="edit-{{ activity.activity_id }}" aria-labelledby="edit-title-{{ activity.activity_id }}" {{ "data-open-now" if failed }}>
+              <div class="dlg-head">
+                <h2 id="edit-title-{{ activity.activity_id }}">Edit activity</h2>
+                <button type="button" class="dlg-close" data-close-dialog aria-label="Close">×</button>
+              </div>
+              {% if failed %}
+                {% for category, msg in get_flashed_messages(with_categories=true) if category == "error" %}
+                  <div class="flash error" role="alert">{{ msg }}</div>
+                {% endfor %}
+              {% endif %}
+              <form class="ac-edit-form" method="POST" action="{{ url_for('activity.update_activity', activity_id=activity.activity_id) }}">
+                <input type="hidden" name="next" value="detail">
+                <div class="field span-3">
+                  <label for="e-title-{{ activity.activity_id }}">Title</label>
+                  <input id="e-title-{{ activity.activity_id }}" type="text" name="title" maxlength="100" value="{{ ef.title }}" required>
+                </div>
+                <div class="field">
+                  <label for="e-start-{{ activity.activity_id }}">Start time</label>
+                  <input id="e-start-{{ activity.activity_id }}" type="datetime-local" name="start_time" value="{{ ef.start_time }}" required>
+                </div>
+                <div class="field">
+                  <label for="e-end-{{ activity.activity_id }}">End time (optional)</label>
+                  <input id="e-end-{{ activity.activity_id }}" type="datetime-local" name="end_time" value="{{ ef.end_time }}">
+                </div>
+                <div class="field">
+                  <label for="e-status-{{ activity.activity_id }}">Status</label>
+                  <select id="e-status-{{ activity.activity_id }}" name="status">
+                    <option value="active" {{ "selected" if ef.status == "active" }}>Active</option>
+                    <option value="cancelled" {{ "selected" if ef.status == "cancelled" }}>Cancelled</option>
+                    <option value="completed" {{ "selected" if ef.status == "completed" }}>Completed</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="e-meet-{{ activity.activity_id }}">Meeting point</label>
+                  <input id="e-meet-{{ activity.activity_id }}" type="text" name="meeting_point" maxlength="255" placeholder="Meeting point" value="{{ ef.meeting_point }}">
+                </div>
+                <div class="field">
+                  <label for="e-cost-{{ activity.activity_id }}">Est. cost, USD</label>
+                  <input id="e-cost-{{ activity.activity_id }}" type="number" name="estimated_cost" min="0" step="0.01" placeholder="Est. cost" value="{{ ef.estimated_cost }}">
+                </div>
+                <div class="field">
+                  <label for="e-max-{{ activity.activity_id }}">Max participants</label>
+                  <input id="e-max-{{ activity.activity_id }}" type="number" name="max_participants" min="2" value="{{ ef.max_participants }}" required>
+                </div>
+                <div class="field span-3">
+                  <label for="e-desc-{{ activity.activity_id }}">Description</label>
+                  <textarea id="e-desc-{{ activity.activity_id }}" name="description" placeholder="Description">{{ ef.description }}</textarea>
+                </div>
+                <div class="span-3"><button type="submit">Save</button></div>
+              </form>
+            </dialog>
+
+            {% if activity.status == "active" %}
+              <form method="POST" action="{{ url_for('activity.cancel_activity', activity_id=activity.activity_id) }}">
+                <input type="hidden" name="next" value="detail">
+                <button type="submit" class="ac-btn">Cancel</button>
+              </form>
+            {% endif %}
+            <form method="POST"
+                  action="{{ url_for('activity.delete_activity', activity_id=activity.activity_id) }}"
+                  onsubmit="return confirm('Delete this activity?');">
+              <button type="submit" class="ac-btn ac-danger">Delete</button>
+            </form>
+          {% elif viewer_id %}
+            {% if activity.my_status == "joined" %}
+              <form method="POST" action="{{ url_for('activity.leave_activity', activity_id=activity.activity_id) }}">
+                <input type="hidden" name="next" value="detail">
+                <button type="submit" class="ac-btn">Leave</button>
+              </form>
+            {% elif activity.my_status == "pending" %}
+              <form method="POST" action="{{ url_for('activity.leave_activity', activity_id=activity.activity_id) }}">
+                <input type="hidden" name="next" value="detail">
+                <button type="submit" class="ac-btn">Cancel Request</button>
+              </form>
+            {% elif activity.status == "active" %}
+              {% if activity.joined_count >= activity.max_participants %}
+                <span class="muted">Full</span>
+              {% else %}
+                <form method="POST" action="{{ url_for('activity.join_activity', activity_id=activity.activity_id) }}">
+                  <input type="hidden" name="next" value="detail">
+                  <button type="submit" class="ac-btn ac-join">Request to Join</button>
+                </form>
+              {% endif %}
+            {% endif %}
+          {% else %}
+            <a class="ac-btn ac-join" href="{{ url_for('auth.login') }}">Log in to join</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </article>
+
+  {# ---------- Approved participants ---------- #}
+  <h2 class="ac-heading">
+    Participants
+    <span class="tab-count">{{ participants|length }} / {{ activity.max_participants }}</span>
+  </h2>
+  {% if participants %}
+    <div class="table-wrap">
+      <table class="buddy-table nt-table">
+        <thead>
+          <tr>
+            <th>Traveler</th>
+            <th>Role</th>
+            <th>Travel style</th>
+            <th>Joined</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in participants %}
+            <tr>
+              <td data-label="Traveler">
+                <a class="bt-name" href="{{ url_for('profile.profile', user_id=p.user_id) }}">{{ p.full_name }}</a>
+              </td>
+              <td data-label="Role">
+                {% if p.is_organizer %}
+                  <span class="badge badge-active">Organizer</span>
+                {% else %}
+                  <span class="badge badge-joined">Participant</span>
+                {% endif %}
+              </td>
+              <td data-label="Travel style">
+                {{ p.travel_style|capitalize if p.travel_style else "—" }}
+              </td>
+              <td data-label="Joined" class="nowrap muted">
+                {{ p.joined_at.strftime("%d %b %Y, %H:%M") if p.joined_at else "—" }}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="hint">No confirmed participants yet.</p>
+  {% endif %}
+
+  {# ---------- Pending Join Requests (organizer only) ---------- #}
+  {% if is_organizer %}
+    <h2 class="ac-heading">
+      Pending join requests
+      <span class="tab-count">{{ pending_requests|length }}</span>
+    </h2>
+    {% if pending_requests %}
+      <div class="table-wrap">
+        <table class="buddy-table nt-table">
+          <thead>
+            <tr>
+              <th>Traveler</th>
+              <th>Travel style</th>
+              <th>Requested</th>
+              <th><span class="visually-hidden">Respond</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pr in pending_requests %}
+              <tr>
+                <td data-label="Traveler">
+                  <a class="bt-name" href="{{ url_for('profile.profile', user_id=pr.user_id) }}">{{ pr.full_name }}</a>
+                </td>
+                <td data-label="Travel style">
+                  {{ pr.travel_style|capitalize if pr.travel_style else "—" }}
+                </td>
+                <td data-label="Requested" class="nowrap muted">
+                  {{ pr.requested_at.strftime("%d %b %Y, %H:%M") if pr.requested_at else "—" }}
+                </td>
+                <td data-label="Respond">
+                  <div class="nt-actions">
+                    <form method="POST" action="{{ url_for('activity.respond_activity_request', activity_id=activity.activity_id, requester_id=pr.user_id, action='accept') }}">
+                      <input type="hidden" name="next" value="detail">
+                      <button type="submit" class="nt-accept">Accept</button>
+                    </form>
+                    <form method="POST" action="{{ url_for('activity.respond_activity_request', activity_id=activity.activity_id, requester_id=pr.user_id, action='reject') }}">
+                      <input type="hidden" name="next" value="detail">
+                      <button type="submit" class="nt-reject">Reject</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="hint">No pending join requests for this activity.</p>
+    {% endif %}
+  {% endif %}
+
+  {% if is_organizer %}
+    <script>
+      document.querySelectorAll("[data-open-dialog]").forEach(function (btn) {
+        var dlg = document.getElementById(btn.dataset.openDialog);
+        btn.addEventListener("click", function () { dlg.showModal(); });
+        dlg.querySelector("[data-close-dialog]").addEventListener("click", function () { dlg.close(); });
+        dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+        dlg.addEventListener("close", function () { btn.focus(); });
+      });
+
+      document.querySelectorAll("dialog[data-open-now]").forEach(function (dlg) { dlg.showModal(); });
+
+      (function () {
+        function pad(n) { return String(n).padStart(2, "0"); }
+        function nowLocal() {
+          var d = new Date();
+          return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+        }
+        document.querySelectorAll('input[type="datetime-local"][name="start_time"]').forEach(function (start) {
+          var end = start.form.querySelector('input[name="end_time"]');
+          var now = nowLocal();
+          if (!start.value || start.value >= now) start.min = now;
+          function syncEnd() {
+            if (!end) return;
+            end.min = start.value || start.min || "";
+            if (end.value && start.value && end.value < start.value) end.value = start.value;
+          }
+          start.addEventListener("change", syncEnd);
+          syncEnd();
+        });
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

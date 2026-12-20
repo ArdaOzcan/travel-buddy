@@ -53,7 +53,11 @@
                 <a class="bt-name" href="{{ url_for('profile.profile', user_id=ar.requester_id) }}">{{ ar.requester_name }}</a>
                 <div class="muted">{{ ar.requested_at.strftime("%d %b, %H:%M") }}</div>
               </td>
-              <td data-label="Activity"><strong>{{ ar.activity_title }}</strong></td>
+              <td data-label="Activity">
+                <strong>
+                  <a href="{{ url_for('activity.activity_detail', activity_id=ar.activity_id) }}">{{ ar.activity_title }}</a>
+                </strong>
+              </td>
               <td data-label="Destination">{{ ar.city }}<div class="muted">{{ ar.country }}</div></td>
               <td data-label="Schedule" class="nowrap">{{ ar.start_time.strftime("%d %b %Y, %H:%M") }}</td>
               <td data-label="Capacity" class="nowrap"><strong>{{ ar.joined_count }}</strong> / {{ ar.max_participants }}</td>
@@ -87,7 +91,11 @@
         <tbody>
           {% for mr in my_activity_requests %}
             <tr>
-              <td data-label="Activity"><strong>{{ mr.activity_title }}</strong></td>
+              <td data-label="Activity">
+                <strong>
+                  <a href="{{ url_for('activity.activity_detail', activity_id=mr.activity_id) }}">{{ mr.activity_title }}</a>
+                </strong>
+              </td>
               <td data-label="Organizer">
                 <a class="bt-name" href="{{ url_for('profile.profile', user_id=mr.organizer_id) }}">{{ mr.organizer_name }}</a>
               </td>
@@ -103,7 +111,7 @@
                 {% endif %}
               </td>
               <td data-label="Link">
-                <a href="{{ url_for('activity.list_activities') }}">View activities</a>
+                <a href="{{ url_for('activity.activity_detail', activity_id=mr.activity_id) }}">View details</a>
               </td>
             </tr>
           {% endfor %}

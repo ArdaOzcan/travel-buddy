@@ -97,7 +97,9 @@
 
           <div class="ac-body">
             <div class="ac-head">
-              <h3 class="ac-title">{{ a.title }}</h3>
+              <h3 class="ac-title">
+                <a href="{{ url_for('activity.activity_detail', activity_id=a.activity_id) }}">{{ a.title }}</a>
+              </h3>
               <div class="ac-badges">
                 {% if a.my_status == "joined" %}
                   <span class="badge badge-joined">Joined</span>
@@ -131,6 +133,7 @@
               </div>
 
               <div class="ac-actions">
+                <a class="ac-btn" href="{{ url_for('activity.activity_detail', activity_id=a.activity_id) }}">View Details</a>
                 {% if viewer_id and viewer_id == a.organizer_id %}
                   {% if a.pending_count %}
                     <a class="badge badge-pending" href="{{ url_for('notifications.index') }}">
@@ -239,7 +242,19 @@
       {% endfor %}
     </div>
   {% else %}
-    <p class="hint">No shared activities yet.</p>
+    {% if viewer_id and not user_trips %}
+      <p class="hint">
+        You do not have any trips yet, so there are no destination-matched activities to show.
+        <a href="{{ url_for('trips.index') }}"><strong>Create a trip</strong></a> to discover shared activities in your destinations.
+      </p>
+    {% elif viewer_id %}
+      <p class="hint">
+        No shared activities found in your trip destinations yet. Create one above or
+        <a href="{{ url_for('trips.index') }}"><strong>plan a new trip</strong></a> to explore more destinations.
+      </p>
+    {% else %}
+      <p class="hint">No upcoming shared activities yet.</p>
+    {% endif %}
   {% endif %}
   <script>
     // Edit windows: open from the Edit button; close with ×, Esc or a click outside.
