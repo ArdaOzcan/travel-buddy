@@ -11,16 +11,19 @@
 
   {# ---------- Create (collapsed until "+ New activity" is clicked) ---------- #}
   {% if viewer_id %}
+    {# After a form error the server sends the typed values back in activity_form #}
+    {% set nf = activity_form if activity_form and activity_form.target == "new" else {} %}
     {% if user_trips %}
-      <details class="new-activity">
+      <details class="new-activity" id="new-activity" {{ "open" if nf }}>
         <summary><span class="na-btn">+ New activity</span></summary>
         <form class="na-form" method="POST" action="{{ url_for('activity.create_activity') }}">
           <div class="field span-2">
             <label for="destination_id">Trip destination</label>
             <select id="destination_id" name="destination_id" required>
-              <option value="" disabled selected>Choose one of your trip destinations</option>
+              <option value="" disabled {{ "selected" if not nf.destination_id }}>Choose one of your trip destinations</option>
               {% for tr in user_trips %}
-                <option value="{{ tr.destination_id }}">
+                <option value="{{ tr.destination_id }}" data-start="{{ tr.start_date }}" data-end="{{ tr.end_date }}"
+                        {{ "selected" if nf.destination_id == tr.destination_id|string }}>
                   {{ tr.city }}, {{ tr.country_name }} ({{ tr.start_date }} to {{ tr.end_date }})
                 </option>
               {% endfor %}
@@ -29,37 +32,37 @@
 
           <div class="field span-2">
             <label for="title">Activity title</label>
-            <input id="title" type="text" name="title" maxlength="100" placeholder="e.g. Sunset Bosphorus Walk" required>
+            <input id="title" type="text" name="title" maxlength="100" placeholder="e.g. Sunset Bosphorus Walk" required value="{{ nf.title or '' }}">
           </div>
 
           <div class="field">
             <label for="start_time">Start time</label>
-            <input id="start_time" type="datetime-local" name="start_time" required>
+            <input id="start_time" type="datetime-local" name="start_time" required value="{{ nf.start_time or '' }}">
           </div>
 
           <div class="field">
             <label for="end_time">End time (optional)</label>
-            <input id="end_time" type="datetime-local" name="end_time">
+            <input id="end_time" type="datetime-local" name="end_time" value="{{ nf.end_time or '' }}">
           </div>
 
           <div class="field">
             <label for="meeting_point">Meeting point (optional)</label>
-            <input id="meeting_point" type="text" name="meeting_point" maxlength="255" placeholder="e.g. Karaköy Pier">
+            <input id="meeting_point" type="text" name="meeting_point" maxlength="255" placeholder="e.g. Karaköy Pier" value="{{ nf.meeting_point or '' }}">
           </div>
 
           <div class="field">
             <label for="estimated_cost">Estimated cost, USD (optional)</label>
-            <input id="estimated_cost" type="number" name="estimated_cost" min="0" step="0.01" placeholder="0.00">
+            <input id="estimated_cost" type="number" name="estimated_cost" min="0" step="0.01" placeholder="0.00" value="{{ nf.estimated_cost or '' }}">
           </div>
 
           <div class="field">
             <label for="max_participants">Max participants (min 2)</label>
-            <input id="max_participants" type="number" name="max_participants" min="2" value="4" required>
+            <input id="max_participants" type="number" name="max_participants" min="2" value="{{ nf.max_participants or 4 }}" required>
           </div>
 
           <div class="field span-3">
             <label for="description">Description (optional)</label>
-            <textarea id="description" name="description" placeholder="Details about the plan, pace, or what to bring..."></textarea>
+            <textarea id="description" name="description" placeholder="Details about the plan, pace, or what to bring...">{{ nf.description or '' }}</textarea>
           </div>
 
           <div class="span-3 na-actions">
@@ -136,47 +139,64 @@
                   {% endif %}
                   {# Edit: the same form as before, shown in a centred window (<dialog>). It posts to the same route. #}
                   <button type="button" class="ac-btn" data-open-dialog="edit-{{ a.activity_id }}">Edit</button>
-                  <dialog class="ac-dialog" id="edit-{{ a.activity_id }}" aria-labelledby="edit-title-{{ a.activity_id }}">
+                  {# ef: the values typed in this edit window if saving failed, otherwise the activity itself #}
+                  {% set failed = activity_form and activity_form.target == a.activity_id %}
+                  {% set ef = activity_form if failed else {
+                      "title": a.title,
+                      "start_time": a.start_time.strftime('%Y-%m-%dT%H:%M'),
+                      "end_time": a.end_time.strftime('%Y-%m-%dT%H:%M') if a.end_time else '',
+                      "status": a.status,
+                      "meeting_point": a.meeting_point or '',
+                      "estimated_cost": a.estimated_cost if a.estimated_cost is not none else '',
+                      "max_participants": a.max_participants,
+                      "description": a.description or ''} %}
+                  <dialog class="ac-dialog" id="edit-{{ a.activity_id }}" aria-labelledby="edit-title-{{ a.activity_id }}" {{ "data-open-now" if failed }}>
                     <div class="dlg-head">
                       <h2 id="edit-title-{{ a.activity_id }}">Edit activity</h2>
                       <button type="button" class="dlg-close" data-close-dialog aria-label="Close">×</button>
                     </div>
+                    {% if failed %}
+                      {# the error is also shown at the top of the page, but the window covers it #}
+                      {% for category, msg in get_flashed_messages(with_categories=true) if category == "error" %}
+                        <div class="flash error" role="alert">{{ msg }}</div>
+                      {% endfor %}
+                    {% endif %}
                     <form class="ac-edit-form" method="POST" action="{{ url_for('activity.update_activity', activity_id=a.activity_id) }}">
                       <div class="field span-3">
                         <label for="e-title-{{ a.activity_id }}">Title</label>
-                        <input id="e-title-{{ a.activity_id }}" type="text" name="title" maxlength="100" value="{{ a.title }}" required>
+                        <input id="e-title-{{ a.activity_id }}" type="text" name="title" maxlength="100" value="{{ ef.title }}" required>
                       </div>
                       <div class="field">
                         <label for="e-start-{{ a.activity_id }}">Start time</label>
-                        <input id="e-start-{{ a.activity_id }}" type="datetime-local" name="start_time" value="{{ a.start_time.strftime('%Y-%m-%dT%H:%M') }}" required>
+                        <input id="e-start-{{ a.activity_id }}" type="datetime-local" name="start_time" value="{{ ef.start_time }}" required>
                       </div>
                       <div class="field">
                         <label for="e-end-{{ a.activity_id }}">End time (optional)</label>
-                        <input id="e-end-{{ a.activity_id }}" type="datetime-local" name="end_time" value="{{ a.end_time.strftime('%Y-%m-%dT%H:%M') if a.end_time else '' }}">
+                        <input id="e-end-{{ a.activity_id }}" type="datetime-local" name="end_time" value="{{ ef.end_time }}">
                       </div>
                       <div class="field">
                         <label for="e-status-{{ a.activity_id }}">Status</label>
                         <select id="e-status-{{ a.activity_id }}" name="status">
-                          <option value="active" {{ "selected" if a.status == "active" }}>Active</option>
-                          <option value="cancelled" {{ "selected" if a.status == "cancelled" }}>Cancelled</option>
-                          <option value="completed" {{ "selected" if a.status == "completed" }}>Completed</option>
+                          <option value="active" {{ "selected" if ef.status == "active" }}>Active</option>
+                          <option value="cancelled" {{ "selected" if ef.status == "cancelled" }}>Cancelled</option>
+                          <option value="completed" {{ "selected" if ef.status == "completed" }}>Completed</option>
                         </select>
                       </div>
                       <div class="field">
                         <label for="e-meet-{{ a.activity_id }}">Meeting point</label>
-                        <input id="e-meet-{{ a.activity_id }}" type="text" name="meeting_point" maxlength="255" placeholder="Meeting point" value="{{ a.meeting_point or '' }}">
+                        <input id="e-meet-{{ a.activity_id }}" type="text" name="meeting_point" maxlength="255" placeholder="Meeting point" value="{{ ef.meeting_point }}">
                       </div>
                       <div class="field">
                         <label for="e-cost-{{ a.activity_id }}">Est. cost, USD</label>
-                        <input id="e-cost-{{ a.activity_id }}" type="number" name="estimated_cost" min="0" step="0.01" placeholder="Est. cost" value="{{ a.estimated_cost if a.estimated_cost is not none else '' }}">
+                        <input id="e-cost-{{ a.activity_id }}" type="number" name="estimated_cost" min="0" step="0.01" placeholder="Est. cost" value="{{ ef.estimated_cost }}">
                       </div>
                       <div class="field">
                         <label for="e-max-{{ a.activity_id }}">Max participants</label>
-                        <input id="e-max-{{ a.activity_id }}" type="number" name="max_participants" min="2" value="{{ a.max_participants }}" required>
+                        <input id="e-max-{{ a.activity_id }}" type="number" name="max_participants" min="2" value="{{ ef.max_participants }}" required>
                       </div>
                       <div class="field span-3">
                         <label for="e-desc-{{ a.activity_id }}">Description</label>
-                        <textarea id="e-desc-{{ a.activity_id }}" name="description" placeholder="Description">{{ a.description or '' }}</textarea>
+                        <textarea id="e-desc-{{ a.activity_id }}" name="description" placeholder="Description">{{ ef.description }}</textarea>
                       </div>
                       <div class="span-3"><button type="submit">Save</button></div>
                     </form>
@@ -231,6 +251,9 @@
       dlg.addEventListener("close", function () { btn.focus(); });
     });
 
+    // An edit window whose save failed opens again by itself, with the typed values.
+    document.querySelectorAll("dialog[data-open-now]").forEach(function (dlg) { dlg.showModal(); });
+
     // Dates: the browser stops a past start time and an end time before the start
     // (with its own message, like the trip form on the home page), so the form is not sent
     // and nothing typed is lost. The server still checks everything as before.
@@ -253,6 +276,27 @@
         start.addEventListener("change", syncEnd);
         syncEnd();
       });
+    })();
+
+    // New activity: the start time must fall inside the chosen trip's dates
+    // (the option carries them in data-start / data-end), and not in the past.
+    (function () {
+      var dest = document.getElementById("destination_id");
+      var start = document.getElementById("start_time"), end = document.getElementById("end_time");
+      if (!dest || !start) return;
+      function pad(n) { return String(n).padStart(2, "0"); }
+      function limit() {
+        var opt = dest.options[dest.selectedIndex];
+        if (!opt || !opt.dataset.start) return;
+        var d = new Date();
+        var now = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+        var first = opt.dataset.start + "T00:00", last = opt.dataset.end + "T23:59";
+        start.min = first > now ? first : now;
+        start.max = last;
+        if (end) end.max = last;
+      }
+      dest.addEventListener("change", limit);
+      limit();
     })();
   </script>
 {% endblock %}
