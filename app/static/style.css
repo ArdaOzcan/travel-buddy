@@ -1292,9 +1292,29 @@ body {
 
 
 /* Profile photo: small avatar in the menu, upload field in settings */
-.site-nav .links a.nav-me { display: inline-flex; align-items: center; gap: 0.45rem; }
+.site-nav .links a.nav-me { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.25rem 0.35rem; }
+.nav-me .nav-avatar { width: 32px; height: 32px; }
+.nav-me .nav-initials { font-size: 0.78rem; }
 .nav-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; border: 2px solid var(--accent); }
 .nav-initials { display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-ink); font-size: 0.72rem; font-weight: 700; }
 .page .st-field .st-sub-label { margin-top: 0.6rem; }
 .page .st-field label.st-check { display: inline-flex; justify-content: flex-start; align-items: center; gap: 0.45rem; margin-top: 0.5rem; font-weight: 500; }
 .page .st-field .st-check input { width: auto; }
+
+/* Find buddies page */
+.page .bd-lead { margin: 0.2rem 0 0; }
+.bd-trip { margin-top: 1.75rem; scroll-margin-top: 5.5rem; }
+.page .bd-trip h2 { margin-bottom: 0.1rem; }
+.page .bd-sub { margin: 0; }
+.page .bd-more { margin-top: 0.6rem; }
+.bd-photo { object-fit: cover; }
+.bd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.bd-actions form { margin: 0; }
+.page .recs-more { margin-left: 0.6rem; font-family: var(--font-body); font-size: 0.95rem; font-weight: 600; }
+
+/* Unmatch / cancel request on My Trips, Unmatch on the chat page */
+.tt-inline { display: inline; margin: 0; }
+.page .tt-link-btn { height: auto; padding: 0; border: 0; background: none; color: var(--link); font-weight: 600; font-size: inherit; cursor: pointer; }
+.page .tt-link-btn:hover { background: none; color: var(--accent-ink); text-decoration: underline; }
+.page .tt-link-btn.tt-danger { color: var(--error-ink); }
+.page .chat-card .cc-unmatch { margin: 0 0 0 auto; }

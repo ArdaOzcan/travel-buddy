@@ -78,12 +78,21 @@
             if (myRequest !== requestId) return; // ignore an old answer if the country changed meanwhile
 
             citySelect.innerHTML = '<option value="" disabled selected>Choose a city</option>';
-            for (const c of cities) {
-              const opt = document.createElement("option");
-              opt.value = c.id;
-              opt.textContent = c.name;
-              citySelect.appendChild(opt);
-            }
+            const addGroup = (label, list) => {
+              const group = document.createElement("optgroup");
+              group.label = label;
+              for (const c of list) {
+                const opt = document.createElement("option");
+                opt.value = c.id;
+                opt.textContent = c.name;
+                group.appendChild(opt);
+              }
+              citySelect.appendChild(group);
+            };
+            // Big countries have hundreds of small towns, so the cities travelers pick most come first.
+            const popular = cities.filter(c => c.trips > 0).sort((a, b) => b.trips - a.trips).slice(0, 15);
+            if (popular.length) addGroup("Popular with travelers", popular);
+            addGroup("All cities (A–Z)", cities);
             citySelect.disabled = false;
           } catch (e) {
             citySelect.innerHTML = '<option value="" disabled selected>Could not load cities</option>';
@@ -135,7 +144,9 @@
     </div>
 
     {% for title, items in ((ns.personal_title, ns.personal), ("Popular departures", ns.popular)) if items %}
-      <h3 class="recs-sub">{{ title }}</h3>
+      <h3 class="recs-sub">{{ title }}
+        {% if title == "Travel buddies for your upcoming trips" %}<a class="recs-more" href="{{ url_for('buddies.find_buddies') }}">See all buddies →</a>{% endif %}
+      </h3>
 
       {{ rc.postcards(items) }}
     {% endfor %}

@@ -32,6 +32,18 @@
                   · {{ m.other_start_date.strftime("%d %b") }} – {{ m.other_end_date.strftime("%d %b %Y") }}</span>
                 {% if m.status == "accepted" %}
                   <a class="tt-action" href="{{ url_for('messages.conversation', match_id=m.match_id) }}">Open chat</a>
+                  <form class="tt-inline" method="POST" action="{{ url_for('trips.unmatch', match_id=m.match_id) }}"
+                        onsubmit='return confirm({{ ("Unmatch " ~ m.other_traveler_name ~ "? Your private chat with them will be deleted.")|tojson }});'>
+                    <input type="hidden" name="next" value="{{ url_for('trips.my_trips') }}">
+                    <button type="submit" class="tt-link-btn tt-danger">Unmatch</button>
+                  </form>
+                {% endif %}
+                {% if m.direction == "sent" and m.status == "pending" %}
+                  <form class="tt-inline" method="POST" action="{{ url_for('trips.cancel_match_request', trip_id=m.other_trip_id) }}">
+                    <input type="hidden" name="my_trip_id" value="{{ t.trip_id }}">
+                    <input type="hidden" name="next" value="{{ url_for('trips.my_trips') }}">
+                    <button type="submit" class="tt-link-btn">Cancel request</button>
+                  </form>
                 {% endif %}
                 {% if m.direction == "incoming" and m.status == "pending" %}
                   <a class="tt-action" href="{{ url_for('notifications.index') }}">Accept or reject</a>
