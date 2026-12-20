@@ -1288,3 +1288,13 @@ body {
 .ad-decision { display: flex; flex-direction: column; gap: 0.35rem; min-width: 14rem; }
 .page table.admin .ad-decision textarea { width: 100%; padding: 0.35rem 0.45rem; font-size: 0.9rem; resize: vertical; }
 .page .ad-decision .ad-save { align-self: flex-start; }
+
+
+
+/* Profile photo: small avatar in the menu, upload field in settings */
+.site-nav .links a.nav-me { display: inline-flex; align-items: center; gap: 0.45rem; }
+.nav-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; border: 2px solid var(--accent); }
+.nav-initials { display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-ink); font-size: 0.72rem; font-weight: 700; }
+.page .st-field .st-sub-label { margin-top: 0.6rem; }
+.page .st-field label.st-check { display: inline-flex; justify-content: flex-start; align-items: center; gap: 0.45rem; margin-top: 0.5rem; font-weight: 500; }
+.page .st-field .st-check input { width: auto; }

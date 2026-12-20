@@ -15,6 +15,7 @@ from psycopg.rows import dict_row
 
 from .auth import login_required
 from .db import get_db_connection
+from .photos import delete_uploaded_photo, is_uploaded_photo, read_uploaded_photo, save_photo
 
 profile_bp = Blueprint("profile", __name__)
 
@@ -26,6 +27,7 @@ TRAVEL_STYLES = {"budget", "backpacking", "comfort", "luxury", "adventure"}
 @login_required
 def profile_settings():
     user_id = session.get("user_id")
+    saved_photo = None  # a new photo file written in this request (removed again if saving fails)
 
     connection = get_db_connection()
     try:
@@ -117,13 +119,29 @@ def profile_settings():
                 errors.append("Bio can be at most 500 characters.")
             if len(form["primary_language"]) > 50:
                 errors.append("Primary language can be at most 50 characters.")
-            if form["profile_photo_url"] and (
-                len(form["profile_photo_url"]) > 255
-                or not form["profile_photo_url"].startswith(("http://", "https://"))
-            ):
-                errors.append(
-                    "Photo URL must start with http:// or https:// (max 255 characters)."
-                )
+
+            # Profile photo: remove it, upload a new file, paste a link, or keep the uploaded one.
+            current_photo = user["profile_photo_url"]
+            form["current_photo"] = current_photo
+            photo_file = request.files.get("profile_photo")
+            photo_data = None
+            if f.get("remove_photo") == "1":
+                new_photo = None
+            elif photo_file and photo_file.filename:
+                photo_data, extension, photo_error = read_uploaded_photo(photo_file)
+                if photo_error:
+                    errors.append(photo_error)
+                new_photo = current_photo  # replaced by the new file after all checks pass
+            elif form["profile_photo_url"]:
+                new_photo = form["profile_photo_url"]
+                if len(new_photo) > 255 or not new_photo.startswith(("http://", "https://")):
+                    errors.append(
+                        "Photo URL must start with http:// or https:// (max 255 characters)."
+                    )
+            elif is_uploaded_photo(current_photo):
+                new_photo = current_photo  # the link box is empty because the photo was uploaded
+            else:
+                new_photo = None
 
             if errors:
                 for e in errors:
@@ -139,6 +157,10 @@ def profile_settings():
                     ),
                     400,
                 )
+
+            if photo_data is not None:
+                new_photo = save_photo(photo_data, extension, user_id)
+                saved_photo = new_photo
 
             cur.execute(
                 """
@@ -163,7 +185,7 @@ def profile_settings():
                     form["bio"] or None,
                     form["primary_language"] or None,
                     form["travel_style"] or None,
-                    form["profile_photo_url"] or None,
+                    new_photo,
                     user_id,
                 ),
             )
@@ -177,8 +199,11 @@ def profile_settings():
 
         connection.commit()
         session["first_name"] = form["first_name"]
+        if new_photo != current_photo:
+            delete_uploaded_photo(current_photo)  # the old file is not needed any more
     except psycopg.errors.UniqueViolation:
         connection.rollback()
+        delete_uploaded_photo(saved_photo)
         flash("That email address is already in use.", "error")
         return (
             render_template(
@@ -193,6 +218,7 @@ def profile_settings():
         )
     except psycopg.Error as exc:
         connection.rollback()
+        delete_uploaded_photo(saved_photo)
         flash(f"Database error: {exc.diag.message_primary}", "error")
         return redirect(url_for("profile.profile_settings"))
     finally:
