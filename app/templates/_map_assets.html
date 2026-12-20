@@ -1,0 +1,9 @@
+{# leaflet + maplibre + our map.js, include once on any page that has a map #}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/maplibre/maplibre-gl.css') }}">
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/maplibre/maplibre-gl.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/maplibre/leaflet-maplibre-gl.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/topojson-client.min.js') }}"></script>
+<script>window.TB_OUTLINE_URL = {{ url_for('static', filename='vendor/countries-110m.json')|tojson }};</script>
+<script src="{{ url_for('static', filename='map.js') }}"></script>

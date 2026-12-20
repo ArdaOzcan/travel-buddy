@@ -1318,3 +1318,25 @@ body {
 .page .tt-link-btn:hover { background: none; color: var(--accent-ink); text-decoration: underline; }
 .page .tt-link-btn.tt-danger { color: var(--error-ink); }
 .page .chat-card .cc-unmatch { margin: 0 0 0 auto; }
+
+/* ---- maps (my trips, trip page, destination page, home) ---- */
+.tb-map { position: relative; z-index: 0; height: 340px; margin: 0.4rem 0 1.6rem; border: 1px solid var(--line); border-radius: 10px;
+          box-shadow: 0 1px 3px rgba(19, 35, 58, 0.08); }
+.tb-map.leaflet-container { background: #BFD8E6; font-family: var(--font-body); } /* sea colour, so no flash while it loads */
+.tb-map:focus { outline: none; } /* no thick frame after clicking the map */
+.tb-map:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; } /* keyboard users still get one */
+.tb-map--city { height: 260px; }
+.tb-map--world { height: 400px; }
+
+.tb-pin { width: 22px; height: 22px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+          background: var(--accent); border: 2px solid var(--header-bg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.tb-pin.is-past { background: #B9C1CC; }
+.tb-map-note { position: absolute; z-index: 1000; left: 8px; bottom: 8px; max-width: 70%; padding: 0.3rem 0.55rem;
+               border-radius: 6px; background: rgba(255, 255, 255, 0.92); color: var(--muted); font-size: 0.85rem; }
+.tb-map-legend { display: flex; gap: 1.1rem; margin: -1.1rem 0 1.6rem; color: var(--muted); font-size: 0.92rem; }
+.tb-dot { display: inline-block; width: 11px; height: 11px; margin-right: 0.35rem; border-radius: 50%; vertical-align: -1px; border: 1px solid var(--header-bg); }
+
+.page .leaflet-popup-content { margin: 0.7rem 0.9rem; font-size: 0.95rem; line-height: 1.4; }
+.page .leaflet-popup-content b { font-family: var(--font-nav); }
+.page .explore { margin-top: 2rem; }
+.page .explore .section-head { align-items: baseline; }
