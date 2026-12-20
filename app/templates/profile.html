@@ -71,7 +71,9 @@
     </a>
     {% if is_own_profile %}
       <a class="ds-action" href="{{ url_for('trips.edit_trip', trip_id=t.trip_id) }}">Edit</a>
-      <form method="POST" action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}">
+      <form method="POST"
+            action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}"
+            onsubmit="return confirm('Are you sure you want to delete this trip?');">
         <button type="submit" class="tt-delete">Delete</button>
       </form>
     {% endif %}

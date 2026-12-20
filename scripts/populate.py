@@ -82,12 +82,12 @@ def get_country_id_map(cur) -> dict[str, int]:
     return {row["iso3_code"]: row["country_id"] for row in cur}
 
 
-def gen_destinations(country_ids: dict[str, int]) -> Iterator[tuple]:
+def load_cities(country_ids: dict[str, int]) -> list[tuple]:
+    """Deduped (country_id, name, region, lat, lng, population), most populous kept."""
     if not CSV_PATH.exists():
         raise FileNotFoundError(f"World cities CSV not found: {CSV_PATH}")
 
-    rows: list[tuple[int, str, str | None, Decimal, Decimal, int]] = []
-
+    rows = []
     with CSV_PATH.open(newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
             iso3 = (r.get("iso3") or "").strip().upper()
@@ -121,13 +121,18 @@ def gen_destinations(country_ids: dict[str, int]) -> Iterator[tuple]:
             rows.append((country_id, name[:100], region, lat, lng, population))
 
     rows.sort(key=lambda row: (row[0], row[1], -row[5]))
-
-    seen: set[tuple[int, str]] = set()
-    for country_id, name, region, lat, lng, _population in rows:
-        key = (country_id, name)
+    seen, out = set(), []
+    for row in rows:
+        key = (row[0], row[1])
         if key in seen:
             continue
         seen.add(key)
+        out.append(row)
+    return out
+
+
+def gen_destinations(country_ids: dict[str, int]) -> Iterator[tuple]:
+    for country_id, name, region, lat, lng, _pop in load_cities(country_ids):
         yield (country_id, name, region, lat, lng)
 
 
@@ -414,6 +419,19 @@ def gen_trips(
             )
 
 
+POPULATION_SCALE = (
+    1.0  # weight of a 1M-person city, in the same units as arrivals (millions)
+)
+POPULATION_EXPONENT = 0.5  # <1 damps the skew (sqrt)
+POPULATION_CAP = 1.0  # unlisted cities can't outweigh the curated table
+MIN_WEIGHT = 0.05  # floor for pop == 0 / missing
+
+
+def _population_weight(population: int) -> float:
+    w = POPULATION_SCALE * (max(population, 0) / 1_000_000) ** POPULATION_EXPONENT
+    return min(max(w, MIN_WEIGHT), POPULATION_CAP)
+
+
 def populate_trips(
     seed: int = 1923,
     reference_date: date | None = None,
@@ -434,13 +452,12 @@ def populate_trips(
             user_ids = [r["user_id"] for r in cur]
 
             cur.execute(
-                "SELECT d.destination_id, d.name AS name, c.name AS country "
+                "SELECT d.destination_id, d.country_id, d.name AS name, c.name AS country "
                 "FROM Destination d "
                 "JOIN Country c ON c.country_id = d.country_id "
                 "ORDER BY d.destination_id"
             )
             dest_rows = cur.fetchall()
-
             if not user_ids:
                 raise RuntimeError("User table is empty — run populate_users() first.")
             if not dest_rows:
@@ -448,7 +465,12 @@ def populate_trips(
                     "Destination table is empty — run populate_destinations() first."
                 )
 
-            weighted_destinations: list[tuple[int, float]] = []
+            population_by_key = {
+                (cid, name): pop
+                for cid, name, _r, _la, _lo, pop in load_cities(get_country_id_map(cur))
+            }
+
+            weighted_destinations = []
             matched = 0
             for r in dest_rows:
                 key = (_normalize_name(r["name"]), _normalize_country(r["country"]))
@@ -456,11 +478,11 @@ def populate_trips(
                 if base_weight is not None:
                     matched += 1
                 else:
-                    base_weight = DEFAULT_DESTINATION_WEIGHT
+                    pop = population_by_key.get((r["country_id"], r["name"]), 0)
+                    base_weight = _population_weight(pop)
                 weighted_destinations.append(
                     (r["destination_id"], base_weight**popularity_exponent)
                 )
-
             logger.info(
                 "Loaded %d users and %d destinations (%d matched real-world arrival weights) for trip generation",
                 len(user_ids),
