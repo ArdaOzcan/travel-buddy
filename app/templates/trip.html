@@ -54,6 +54,7 @@
 {% endmacro %}
 
 {% block content %}
+  {% set show_map = lat is not none and lng is not none %}
 
   <section class="ticket ticket--trip tp-ticket" aria-labelledby="tp-title">
     <div class="ticket-main">
@@ -82,6 +83,18 @@
       <span class="stub-label tp-length"></span>
     </div>
   </section>
+
+  {% if show_map %}
+    <div id="trip-map" class="tb-map tb-map--city" role="region" aria-label="Map of {{ destination_name }}"></div>
+    {% include "_map_assets.html" %}
+    <script>
+      (function () {
+        var map = TBMap.create("trip-map", [{{ lat }}, {{ lng }}], 11);
+        L.marker([{{ lat }}, {{ lng }}], { icon: TBMap.pin("") }).addTo(map)
+          .bindPopup("<b>" + TBMap.esc({{ destination_name|tojson }}) + "</b>, " + TBMap.esc({{ country_name|tojson }}));
+      })();
+    </script>
+  {% endif %}
   {{ overlap_list() }}
 <script>
   (function () {

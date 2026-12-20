@@ -110,6 +110,33 @@
     {% endif %}
   </section>
 
+  {# ---------- Map: where travelers are going ---------- #}
+  {% if explore %}
+    <section class="explore" aria-labelledby="explore-title">
+      <div class="section-head">
+        <h2 id="explore-title">Where travelers are going</h2>
+        <span class="muted">The {{ explore|length }} most popular cities for upcoming trips · bigger circle = more trips</span>
+      </div>
+      <div id="explore-map" class="tb-map tb-map--world" role="region" aria-label="Map of popular destinations"></div>
+    </section>
+    {% include "_map_assets.html" %}
+    <script>
+      (function () {
+        var cities = {{ explore|tojson }};
+        var map = TBMap.create("explore-map", [25, 20], 2);
+        var most = Math.max.apply(null, cities.map(function (c) { return c.trips; }));
+        cities.forEach(function (c) {
+          L.circleMarker([c.lat, c.lng], {
+            radius: 4 + 18 * Math.sqrt(c.trips / most),  // area grows with the number of trips
+            color: "#13233A", weight: 1, fillColor: "#F2C230", fillOpacity: 0.75,
+          }).addTo(map).bindPopup("<b>" + TBMap.esc(c.city) + "</b>, " + TBMap.esc(c.country)
+            + "<br>" + c.trips + " upcoming trip" + (c.trips === 1 ? "" : "s")
+            + '<br><a href="' + c.url + '">See travelers →</a>');
+        });
+      })();
+    </script>
+  {% endif %}
+
   {# ---------- Recommendations ---------- #}
   {# Normalise the three recommendation lists into one shape so the postcard layout can show them. #}
   {% set ns = namespace(personal=[], popular=[], personal_title="") %}

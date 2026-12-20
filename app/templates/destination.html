@@ -81,6 +81,17 @@
   </section>
   {% if destination.description %}<p class="ds-desc">{{ destination.description }}</p>{% endif %}
 
+  <div id="dest-map" class="tb-map tb-map--city" role="region" aria-label="Map of {{ destination.name }}"></div>
+  {% include "_map_assets.html" %}
+  <script>
+    (function () {
+      var here = [{{ destination.latitude|float }}, {{ destination.longitude|float }}];
+      var map = TBMap.create("dest-map", here, 11);
+      L.marker(here, { icon: TBMap.pin("") }).addTo(map)
+        .bindPopup("<b>" + TBMap.esc({{ destination.name|tojson }}) + "</b><br>{{ stats.upcoming_trips }} upcoming trip{{ 's' if stats.upcoming_trips != 1 }}");
+    })();
+  </script>
+
   <h2 class="ds-heading">Upcoming trips <span class="ds-count">{{ upcoming_trips|length }}</span></h2>
   {% if upcoming_trips %}
     <ul class="ds-cards">

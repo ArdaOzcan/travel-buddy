@@ -96,6 +96,32 @@
   </div>
 
   {% if trips %}
+    {# all my trips on a map. yellow = upcoming, grey = past #}
+    <div id="trips-map" class="tb-map" role="region" aria-label="Map of your trips"></div>
+    <div class="tb-map-legend" aria-hidden="true">
+      <span><span class="tb-dot" style="background: var(--accent)"></span>Upcoming</span>
+      <span><span class="tb-dot" style="background: #B9C1CC"></span>Past</span>
+    </div>
+    {% include "_map_assets.html" %}
+    <script>
+      (function () {
+        var points = {{ map_points|tojson }};
+        var map = TBMap.create("trips-map", [30, 20], 2);
+        var all = points.map(function (p) { return [p.lat, p.lng]; });
+        // dashed line = upcoming trips in date order
+        var route = points.filter(function (p) { return p.upcoming; }).map(function (p) { return [p.lat, p.lng]; });
+        if (route.length > 1) L.polyline(route, { color: "#13233A", weight: 2, dashArray: "6 6", opacity: 0.7 }).addTo(map);
+        points.forEach(function (p) {
+          var html = "<b>" + TBMap.esc(p.city) + "</b>, " + TBMap.esc(p.country) + "<br>" + TBMap.esc(p.dates)
+            + "<br>" + (p.upcoming ? "Upcoming" : "Past") + " · " + p.matches + " match" + (p.matches === 1 ? "" : "es")
+            + (p.url ? '<br><a href="' + p.url + '">Trip page</a>' : "<br><span class=\"muted\">Private trip</span>");
+          L.marker([p.lat, p.lng], { icon: TBMap.pin(p.upcoming ? "" : "is-past") }).addTo(map).bindPopup(html);
+        });
+        if (all.length === 1) map.setView(all[0], 6);
+        else map.fitBounds(L.latLngBounds(all).pad(0.2), { maxZoom: 6 });
+      })();
+    </script>
+
     {# Tabs only switch what is shown on this page; without JavaScript both lists are visible. #}
     <div class="tabs" role="tablist" aria-label="Trips">
       <button type="button" role="tab" id="tab-upcoming" aria-controls="panel-upcoming" aria-selected="true">
