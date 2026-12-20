@@ -22,6 +22,7 @@ messages_bp = Blueprint("messages", __name__)
 
 MAX_MESSAGE_LENGTH = 2000
 
+
 @messages_bp.app_context_processor
 def inject_unread_count():
     """Makes `unread_count` available in every template (for the nav link)."""
@@ -49,7 +50,7 @@ def inject_unread_count():
             )
             return {"unread_count": cur.fetchone()["n"]}
     except psycopg.Error:
-        return {"unread_count": 0}   # a counter must never break the page
+        return {"unread_count": 0}  # a counter must never break the page
     finally:
         if conn is not None:
             conn.close()
@@ -216,9 +217,11 @@ def conversation(match_id):
                 flash("The chat opens after the match request is accepted.", "error")
                 return redirect(url_for("messages.inbox"))
 
-            other_id = match["user_b"] if match["user_a"] == user_id else match["user_a"]
+            other_id = (
+                match["user_b"] if match["user_a"] == user_id else match["user_a"]
+            )
             cur.execute(
-                'SELECT user_id, first_name || \' \' || last_name AS name FROM "User" WHERE user_id = %s;',
+                "SELECT user_id, first_name || ' ' || last_name AS name FROM \"User\" WHERE user_id = %s;",
                 (other_id,),
             )
             other = cur.fetchone()
@@ -260,7 +263,11 @@ def conversation(match_id):
         conn.close()
 
     return render_template(
-        "conversation.html", match=match, other=other, chat=chat, max_length=MAX_MESSAGE_LENGTH
+        "conversation.html",
+        match=match,
+        other=other,
+        chat=chat,
+        max_length=MAX_MESSAGE_LENGTH,
     )
 
 
@@ -275,14 +282,18 @@ def send_message(match_id):
         with conn.cursor() as cur:
             match = _load_match_for_user(cur, match_id, user_id)
             if match["status"] != "accepted":
-                flash("You can only send messages in your own accepted matches.", "error")
+                flash(
+                    "You can only send messages in your own accepted matches.", "error"
+                )
                 return redirect(url_for("messages.inbox"))
 
             if not content:
                 flash("Message cannot be empty.", "error")
                 return redirect(url_for("messages.conversation", match_id=match_id))
             if len(content) > MAX_MESSAGE_LENGTH:
-                flash(f"Message can be at most {MAX_MESSAGE_LENGTH} characters.", "error")
+                flash(
+                    f"Message can be at most {MAX_MESSAGE_LENGTH} characters.", "error"
+                )
                 return redirect(url_for("messages.conversation", match_id=match_id))
 
             cur.execute(
@@ -303,7 +314,9 @@ def send_message(match_id):
     return redirect(url_for("messages.conversation", match_id=match_id) + "#bottom")
 
 
-@messages_bp.route("/matches/<int:match_id>/messages/<int:message_id>/unsend", methods=["POST"])
+@messages_bp.route(
+    "/matches/<int:match_id>/messages/<int:message_id>/unsend", methods=["POST"]
+)
 @login_required
 def unsend_message(match_id, message_id):
     user_id = session["user_id"]

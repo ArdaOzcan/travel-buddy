@@ -41,7 +41,7 @@ def inject_pending_count():
             )
             return {"pending_count": cur.fetchone()["n"]}
     except psycopg.Error:
-        return {"pending_count": 0}   # a counter must never break the page
+        return {"pending_count": 0}  # a counter must never break the page
     finally:
         if conn is not None:
             conn.close()

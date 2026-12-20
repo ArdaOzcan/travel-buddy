@@ -7,14 +7,14 @@ from .admin import admin_bp
 from .auth import auth_bp
 from .buddies import buddies_bp
 from .destination import destination_bp
+from .group_chat import group_chat_blueprint
 from .messages import messages_bp
 from .notifications import notifications_bp
+from .photos import inject_nav_user, photo_src
 from .profile import profile_bp
 from .recommendations import recommendations_bp
 from .reports import reports_bp
 from .trips import trips_bp
-from .group_chat import group_chat_blueprint
-from .photos import inject_nav_user, photo_src
 
 app = Flask(__name__)
 app.secret_key = os.getenv("JWT_SECRET_KEY", "dev-secret-key")

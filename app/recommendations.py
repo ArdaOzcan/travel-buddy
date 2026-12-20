@@ -284,14 +284,18 @@ def get_recommendations_data(
             buddies_sql = TRAVEL_BUDDIES_SQL.replace(
                 "LIMIT 20\n", "LIMIT %(buddies_lim)s\n"
             )
-            cur.execute(buddies_sql, {**f, "user_id": user_id, "buddies_lim": buddies_limit})
+            cur.execute(
+                buddies_sql, {**f, "user_id": user_id, "buddies_lim": buddies_limit}
+            )
             buddies = cur.fetchall()
 
         if has_interests:
             dest_sql = INTEREST_DESTINATIONS_SQL.replace(
                 "LIMIT 10\n", "LIMIT %(dest_lim)s\n"
             )
-            cur.execute(dest_sql, {**f, "user_id": user_id, "dest_lim": interest_dest_limit})
+            cur.execute(
+                dest_sql, {**f, "user_id": user_id, "dest_lim": interest_dest_limit}
+            )
             interest_destinations = cur.fetchall()
 
     return {
@@ -328,11 +332,20 @@ def read_filters(args):
         "date_from": _date_or_none(args.get("from")),
         "date_to": _date_or_none(args.get("to")),
         "interest_id": _int_or_none(args.get("interest")),
-        "travel_style": args.get("style") if args.get("style") in TRAVEL_STYLES else None,
+        "travel_style": (
+            args.get("style") if args.get("style") in TRAVEL_STYLES else None
+        ),
         "sort": args.get("sort") if args.get("sort") in SORTS else "best",
     }
-    if filters["date_from"] and filters["date_to"] and filters["date_from"] > filters["date_to"]:
-        flash("The 'from' date is after the 'to' date, so the date filter was not applied.", "error")
+    if (
+        filters["date_from"]
+        and filters["date_to"]
+        and filters["date_from"] > filters["date_to"]
+    ):
+        flash(
+            "The 'from' date is after the 'to' date, so the date filter was not applied.",
+            "error",
+        )
         filters["date_from"] = filters["date_to"] = None
     return filters
 
@@ -342,7 +355,9 @@ def recommendations():
     user_id = session.get("user_id")
     filters = read_filters(request.args)
     active = sum(
-        1 for k, v in filters.items() if v is not None and not (k == "sort" and v == "best")
+        1
+        for k, v in filters.items()
+        if v is not None and not (k == "sort" and v == "best")
     )
 
     conn = get_db_connection()

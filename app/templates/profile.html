@@ -66,7 +66,9 @@
 {% macro trip_action(t) %}
   {% set match = not is_own_profile and t.overlap_days > 0 %}
   <span class="pf-trip-actions">
-    <a class="ds-action{{ ' is-match' if match }}" href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">{{ "View & match" if match else "Details" }}</a>
+    <a class="ds-action{{ ' is-match' if match }}" href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">
+      {% if not is_own_profile and t.has_incoming_request %}Respond to request{% elif match %}View &amp; match{% else %}Details{% endif %}
+    </a>
     {% if is_own_profile %}
       <a class="ds-action" href="{{ url_for('trips.edit_trip', trip_id=t.trip_id) }}">Edit</a>
       <form method="POST" action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}">
