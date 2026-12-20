@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 import psycopg
 from flask import (
@@ -20,6 +21,10 @@ from .recommendations import get_recommendations_data
 from .group_chat import is_group_chat_open, get_group_members
 
 trips_bp = Blueprint("trips", __name__)
+
+# Same values as the CHECK constraints in sql/*_trip.sql
+TRAVEL_STYLES = ("budget", "backpacking", "comfort", "luxury", "adventure")
+VISIBILITIES = ("public", "private")
 
 
 @trips_bp.route("/", methods=["GET"])
@@ -482,4 +487,114 @@ def delete_trip(trip_id):
         conn.close()
 
     flash("Trip deleted.", "success")
+    return redirect(url_for("trips.my_trips"))
+
+
+@trips_bp.route("/trips/<int:trip_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_trip(trip_id):
+    user_id = session["user_id"]
+    today = date.today()
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            # user_id = the logged-in user, so someone else's trip is simply "not found"
+            cur.execute(
+                """
+                SELECT t.trip_id, t.start_date, t.end_date, t.budget, t.travel_style, t.visibility,
+                       d.name AS city, c.name AS country_name
+                FROM Trip t
+                JOIN Destination d ON d.destination_id = t.destination_id
+                JOIN Country c     ON c.country_id = d.country_id
+                WHERE t.trip_id = %s AND t.user_id = %s;
+                """,
+                (trip_id, user_id),
+            )
+            trip = cur.fetchone()
+            if trip is None:
+                abort(404)
+            if trip["end_date"] < today:
+                flash("Past trips can't be edited.", "error")
+                return redirect(url_for("trips.my_trips"))
+
+            if request.method == "GET":
+                return render_template(
+                    "trip_edit.html", trip=trip, form=trip, today=today,
+                    travel_styles=TRAVEL_STYLES, visibilities=VISIBILITIES,
+                )
+
+            f = request.form
+            form = {
+                "start_date": f.get("start_date", "").strip(),
+                "end_date": f.get("end_date", "").strip(),
+                "budget": f.get("budget", "").strip(),
+                "travel_style": f.get("travel_style", ""),
+                "visibility": f.get("visibility", ""),
+            }
+            errors = []
+
+            try:
+                start_dt = date.fromisoformat(form["start_date"])
+                end_dt = date.fromisoformat(form["end_date"])
+            except ValueError:
+                start_dt = end_dt = None
+                errors.append("Please enter valid start and end dates.")
+            if start_dt and end_dt:
+                if end_dt < start_dt:
+                    errors.append("End date cannot be earlier than start date.")
+                if end_dt < today:
+                    errors.append("A trip can't end in the past.")
+                # An ongoing trip may keep its old start date; a new start date can't be in the past.
+                if start_dt < today and start_dt != trip["start_date"]:
+                    errors.append("Start date can't be in the past.")
+
+            budget = None
+            if form["budget"]:
+                try:
+                    budget = Decimal(form["budget"])
+                    if budget < 0 or budget >= Decimal("100000000"):
+                        errors.append("Budget must be between 0 and 99,999,999.")
+                except InvalidOperation:
+                    errors.append("Budget must be a number.")
+
+            if form["travel_style"] not in TRAVEL_STYLES:
+                errors.append("Please choose a travel style.")
+            if form["visibility"] not in VISIBILITIES:
+                errors.append("Please choose who can see this trip.")
+
+            # Same rule as creating a trip; the trip itself is left out of the check.
+            if not errors:
+                clash = find_overlapping_trip(cur, user_id, start_dt, end_dt, exclude_trip_id=trip_id)
+                if clash:
+                    errors.append(
+                        f"These dates overlap your trip to {clash['city']} "
+                        f"({clash['start_date']:%d %b %Y} to {clash['end_date']:%d %b %Y})."
+                    )
+
+            if errors:
+                for e in errors:
+                    flash(e, "error")
+                return render_template(
+                    "trip_edit.html", trip=trip, form=form, today=today,
+                    travel_styles=TRAVEL_STYLES, visibilities=VISIBILITIES,
+                ), 400
+
+            cur.execute(
+                """
+                UPDATE Trip
+                SET start_date = %s, end_date = %s, budget = %s, travel_style = %s, visibility = %s
+                WHERE trip_id = %s AND user_id = %s;
+                """,
+                (start_dt, end_dt, budget, form["travel_style"], form["visibility"], trip_id, user_id),
+            )
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(url_for("trips.my_trips"))
+    finally:
+        conn.close()
+
+    flash("Trip updated.", "success")
     return redirect(url_for("trips.my_trips"))

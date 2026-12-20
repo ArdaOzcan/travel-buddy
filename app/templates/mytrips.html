@@ -48,6 +48,9 @@
         {% if t.visibility == "public" %}
           <a class="btn-link" href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">Details</a>
         {% endif %}
+        {% if t.is_upcoming %}
+          <a class="btn-link" href="{{ url_for('trips.edit_trip', trip_id=t.trip_id) }}">Edit</a>
+        {% endif %}
         <form method="POST"
               action="{{ url_for('trips.delete_trip', trip_id=t.trip_id) }}"
               onsubmit="return confirm('Are you sure you want to delete this trip?');">
