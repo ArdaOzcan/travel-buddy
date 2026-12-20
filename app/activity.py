@@ -44,6 +44,16 @@ def _parse_cost(value: str):
 
 @activity_bp.route("/activities", methods=["GET"])
 def list_activities():
+    return _render_activities()
+
+
+def _show_form_again(target):
+    """After a form error: show the page again with that form open and the typed values kept.
+    target is "new" for the create form, or the activity_id of the edit window."""
+    return _render_activities({"target": target, **request.form.to_dict()}, 400)
+
+
+def _render_activities(activity_form=None, status_code=200):
     viewer_id = session.get("user_id")
 
     conn = get_db_connection()
@@ -143,7 +153,8 @@ def list_activities():
         activities=activities,
         user_trips=user_trips,
         viewer_id=viewer_id,
-    )
+        activity_form=activity_form,
+    ), status_code
 
 
 @activity_bp.route("/activities", methods=["POST"])
@@ -165,46 +176,46 @@ def create_activity():
             "Destination, title, start time, and max participants are required.",
             "error",
         )
-        return redirect(url_for("activity.list_activities"))
+        return _show_form_again("new")
 
     if len(title) > 100:
         flash("Title can be at most 100 characters.", "error")
-        return redirect(url_for("activity.list_activities"))
+        return _show_form_again("new")
 
     if meeting_point and len(meeting_point) > 255:
         flash("Meeting point can be at most 255 characters.", "error")
-        return redirect(url_for("activity.list_activities"))
+        return _show_form_again("new")
 
     try:
         destination_id = int(destination_id_raw)
         max_participants = int(max_part_raw)
     except ValueError:
         flash("Invalid destination or max participants value.", "error")
-        return redirect(url_for("activity.list_activities"))
+        return _show_form_again("new")
 
     if max_participants < 2:
         flash("Max participants must be at least 2.", "error")
-        return redirect(url_for("activity.list_activities"))
+        return _show_form_again("new")
 
     start_time = _parse_datetime(start_raw)
     if start_time is None:
         flash("Please enter a valid start time.", "error")
-        return redirect(url_for("activity.list_activities"))
+        return _show_form_again("new")
 
     end_time = None
     if end_raw:
         end_time = _parse_datetime(end_raw)
         if end_time is None:
             flash("Please enter a valid end time.", "error")
-            return redirect(url_for("activity.list_activities"))
+            return _show_form_again("new")
         if end_time <= start_time:
             flash("End time must be after start time.", "error")
-            return redirect(url_for("activity.list_activities"))
+            return _show_form_again("new")
 
     estimated_cost, cost_err = _parse_cost(cost_raw)
     if cost_err:
         flash(cost_err, "error")
-        return redirect(url_for("activity.list_activities"))
+        return _show_form_again("new")
 
     conn = get_db_connection()
     try:
@@ -228,7 +239,7 @@ def create_activity():
                     "You can only create an activity at a destination and date covered by one of your trips.",
                     "error",
                 )
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again("new")
 
             cur.execute(
                 """
@@ -266,6 +277,7 @@ def create_activity():
     except psycopg.Error as exc:
         conn.rollback()
         flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return _show_form_again("new")
     finally:
         conn.close()
 
@@ -303,36 +315,36 @@ def update_activity(activity_id: int):
 
             if not title or len(title) > 100:
                 flash("Title is required (max 100 characters).", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             if meeting_point and len(meeting_point) > 255:
                 flash("Meeting point can be at most 255 characters.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             if status not in ALLOWED_ACTIVITY_STATUSES:
                 flash("Invalid activity status.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             try:
                 max_participants = int(max_part_raw)
             except ValueError:
                 flash("Invalid max participants value.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             if max_participants < 2:
                 flash("Max participants must be at least 2.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             estimated_cost, cost_err = _parse_cost(cost_raw)
             if cost_err:
                 flash(cost_err, "error")
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             if "start_time" in request.form:
                 start_time = _parse_datetime(request.form.get("start_time", "").strip())
                 if start_time is None:
                     flash("Please enter a valid start time.", "error")
-                    return redirect(url_for("activity.list_activities"))
+                    return _show_form_again(activity_id)
             else:
                 start_time = activity["start_time"]
 
@@ -342,7 +354,7 @@ def update_activity(activity_id: int):
                     end_time = _parse_datetime(end_raw)
                     if end_time is None:
                         flash("Please enter a valid end time.", "error")
-                        return redirect(url_for("activity.list_activities"))
+                        return _show_form_again(activity_id)
                 else:
                     end_time = None
             else:
@@ -350,7 +362,7 @@ def update_activity(activity_id: int):
 
             if end_time is not None and end_time <= start_time:
                 flash("End time must be after start time.", "error")
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             cur.execute(
                 """
@@ -369,7 +381,7 @@ def update_activity(activity_id: int):
                     "You can only schedule an activity on a date covered by one of your trips to this destination.",
                     "error",
                 )
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             cur.execute(
                 """
@@ -386,7 +398,7 @@ def update_activity(activity_id: int):
                     f"Max participants cannot be less than current joined count ({joined_count}).",
                     "error",
                 )
-                return redirect(url_for("activity.list_activities"))
+                return _show_form_again(activity_id)
 
             cur.execute(
                 """
@@ -419,7 +431,7 @@ def update_activity(activity_id: int):
     except psycopg.Error as exc:
         conn.rollback()
         flash(f"Database error: {exc.diag.message_primary or exc}", "error")
-        return redirect(url_for("activity.list_activities"))
+        return _show_form_again(activity_id)
     finally:
         conn.close()
 
