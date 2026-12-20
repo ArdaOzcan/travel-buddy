@@ -8,12 +8,14 @@ from flask import Blueprint, flash, redirect, render_template, request, session,
 
 from .auth import admin_required
 from .db import get_db_connection
+from .reports import REASON_LABELS
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 PAGE_LIMIT = 50
 ROLES = ("user", "admin")
 STATUSES = ("active", "passive", "suspended")
+REPORT_STATUSES = ("open", "resolved", "dismissed")
 
 
 def _db_error_message(exc):
@@ -397,5 +399,91 @@ def delete_user(user_id):
     # ON DELETE CASCADE; reports they handled keep the report with handled_by = NULL.
     _run_write(
         'DELETE FROM "User" WHERE user_id = %s;', (user_id,), "User account deleted."
+    )
+    return back
+
+
+# ---------------------------------------------------------------- reports
+
+
+@admin_bp.route("/reports", methods=["GET"])
+@admin_required
+def reports():
+    status = request.args.get("status", "open")
+    if status not in REPORT_STATUSES and status != "all":
+        status = "open"
+    reported_id = request.args.get("user", type=int)  # optional: only the reports about one user
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT r.report_id, r.reason, r.description, r.status, r.admin_notes, r.created_at,
+                       r.reporter_id,
+                       rep.first_name || ' ' || rep.last_name AS reporter_name,
+                       r.reported_user_id,
+                       tgt.first_name || ' ' || tgt.last_name AS reported_name,
+                       tgt.email          AS reported_email,
+                       tgt.account_status AS reported_status,
+                       msg.content        AS message_content,
+                       h.first_name || ' ' || h.last_name AS handled_by_name
+                FROM Report r
+                JOIN "User" rep    ON rep.user_id = r.reporter_id
+                JOIN "User" tgt    ON tgt.user_id = r.reported_user_id
+                LEFT JOIN Message msg ON msg.message_id = r.reported_message_id
+                LEFT JOIN "User" h    ON h.user_id = r.handled_by
+                WHERE (%(status)s = 'all' OR r.status = %(status)s)
+                  AND (%(uid)s::int IS NULL OR r.reported_user_id = %(uid)s::int)
+                ORDER BY r.created_at DESC
+                LIMIT %(lim)s;
+                """,
+                {"status": status, "uid": reported_id, "lim": PAGE_LIMIT},
+            )
+            rows = cur.fetchall()
+
+            cur.execute("SELECT status, COUNT(*) AS n FROM Report GROUP BY status;")
+            counts = {row["status"]: row["n"] for row in cur.fetchall()}
+
+    finally:
+        conn.close()
+        
+    return render_template(
+        "admin_reports.html",
+        reports=rows,
+        status=status,
+        reported_id=reported_id,
+        counts=counts,
+        statuses=REPORT_STATUSES,
+        reason_labels=REASON_LABELS,
+        limit=PAGE_LIMIT,
+    )
+
+
+@admin_bp.route("/reports/<int:report_id>/handle", methods=["POST"])
+@admin_required
+def handle_report(report_id):
+    f = request.form
+    back = redirect(url_for("admin.reports", status=f.get("filter", "open"), user=f.get("user") or None))
+
+    new_status = f.get("status", "")
+    notes = f.get("admin_notes", "").strip() or None
+    if new_status not in REPORT_STATUSES:
+        flash("Please choose a valid status.", "error")
+        return back
+    if notes and len(notes) > 1000:
+        flash("Admin notes can be at most 1000 characters.", "error")
+        return back
+
+    # The admin who closes the report is saved in handled_by; reopening clears it.
+    handled_by = None if new_status == "open" else session["user_id"]
+    _run_write(
+        """
+        UPDATE Report
+        SET status = %s, admin_notes = %s, handled_by = %s
+        WHERE report_id = %s;
+        """,
+        (new_status, notes, handled_by, report_id),
+        "Report updated.",
     )
     return back

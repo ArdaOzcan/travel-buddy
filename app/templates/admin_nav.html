@@ -3,7 +3,8 @@
                 ("countries", "Countries", url_for('admin.countries')),
                 ("destinations", "Destinations", url_for('admin.destinations')),
                 ("interests", "Interests", url_for('admin.interests')),
-                ("users", "Users", url_for('admin.users'))] %}
+                ("users", "Users", url_for('admin.users')),
+                ("reports", "Reports", url_for('admin.reports'))] %}
 <nav class="admin-nav" aria-label="Admin sections">
   <span class="admin-nav-title">Admin panel</span>
   {% for key, label, href in items %}
