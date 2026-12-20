@@ -5,3 +5,6 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+
+# Uploaded profile photos (each computer has its own)
+app/static/uploads/

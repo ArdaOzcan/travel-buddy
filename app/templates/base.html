@@ -52,8 +52,15 @@
                {% if ep.startswith("notifications.") %}aria-current="page"{% endif %}>
               Notifications{% if pending_count %} <span class="count">{{ pending_count }}</span>{% endif %}
             </a>
-            <a href="{{ url_for('profile.profile', user_id=session['user_id']) }}"
+            <a class="nav-me" href="{{ url_for('profile.profile', user_id=session['user_id']) }}"
                {% if ep == "profile.profile" and request.view_args and request.view_args.get("user_id") == session["user_id"] %}aria-current="page"{% endif %}>
+              {% if nav_user and nav_user.photo %}
+                <img class="nav-avatar" src="{{ nav_user.photo }}" alt="" referrerpolicy="no-referrer"
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';">
+                <span class="nav-avatar nav-initials" style="display: none;" aria-hidden="true">{{ nav_user.initials }}</span>
+              {% elif nav_user %}
+                <span class="nav-avatar nav-initials" aria-hidden="true">{{ nav_user.initials }}</span>
+              {% endif %}
               My profile
             </a>
             <form method="POST" action="{{ url_for('auth.logout') }}">

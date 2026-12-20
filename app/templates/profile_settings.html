@@ -49,15 +49,23 @@
 {% endmacro %}
 
 {% macro f_photo() %}
+  {# preview: the saved photo (uploaded file or link); the link box only shows http(s) links #}
+  {% set preview = (form.current_photo or form.profile_photo_url)|photo_src %}
+  {% set link = form.profile_photo_url if (form.profile_photo_url or '').startswith(('http://', 'https://')) else '' %}
   <div class="st-photo">
-    <div class="st-photo-frame" data-photo-preview>
-      {% if form.profile_photo_url %}<img src="{{ form.profile_photo_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
+    <div class="st-photo-frame" data-photo-preview data-saved="{{ preview or '' }}">
+      {% if preview %}<img src="{{ preview }}" alt="" referrerpolicy="no-referrer">{% endif %}
       <span>{{ initials }}</span>
     </div>
     <div class="st-field st-grow">
-      <label for="profile_photo_url">Profile photo URL</label>
-      <input id="profile_photo_url" type="url" name="profile_photo_url" maxlength="255" placeholder="https://…" value="{{ form.profile_photo_url or '' }}">
-      <p class="st-help">Paste a link to an image. Leave empty to show your initials.</p>
+      <label for="profile_photo">Profile photo</label>
+      <input id="profile_photo" type="file" name="profile_photo" accept="image/jpeg,image/png,image/gif,image/webp">
+      <p class="st-help">JPG, PNG, GIF or WEBP, at most 2 MB.</p>
+      <label for="profile_photo_url" class="st-sub-label">…or paste an image link</label>
+      <input id="profile_photo_url" type="url" name="profile_photo_url" maxlength="255" placeholder="https://…" value="{{ link }}">
+      {% if preview %}
+        <label class="st-check"><input type="checkbox" name="remove_photo" value="1"> Remove my photo (show my initials)</label>
+      {% endif %}
     </div>
   </div>
 {% endmacro %}
@@ -84,7 +92,7 @@
 {% endmacro %}
 
 {% block content %}
-<form class="st-form" method="post" action="{{ url_for('profile.profile_settings') }}">
+<form class="st-form" method="post" action="{{ url_for('profile.profile_settings') }}" enctype="multipart/form-data">
 
   <h1>Profile settings</h1>
   <div class="st-layout">
@@ -122,16 +130,27 @@
       });
     });
 
-    var url = document.getElementById("profile_photo_url"), frame = document.querySelector("[data-photo-preview]");
-    function showPhoto() {
+    // Photo preview, same rules as the server: remove > new file > link > the saved photo.
+    var frame = document.querySelector("[data-photo-preview]");
+    var file = document.getElementById("profile_photo"), link = document.getElementById("profile_photo_url");
+    var remove = document.querySelector('input[name="remove_photo"]');
+    var saved = frame ? frame.getAttribute("data-saved") : "";
+    function show(src) {
       if (!frame) return;
-      var img = frame.querySelector("img"), v = url.value.trim();
-      if (!/^https?:\/\//.test(v)) { if (img) img.remove(); return; }
+      var img = frame.querySelector("img");
+      if (!src) { if (img) img.remove(); return; }
       if (!img) { img = document.createElement("img"); img.alt = ""; img.referrerPolicy = "no-referrer"; frame.prepend(img); }
       img.onerror = function () { img.remove(); };
-      if (img.getAttribute("src") !== v) img.src = v;
+      if (img.getAttribute("src") !== src) img.src = src;
     }
-    if (url) { url.addEventListener("change", showPhoto); showPhoto(); }
+    function refresh() {
+      if (remove && remove.checked) return show("");
+      if (file && file.files && file.files[0]) return show(URL.createObjectURL(file.files[0]));
+      var v = link ? link.value.trim() : "";
+      if (v) return show(/^https?:\/\//.test(v) ? v : saved);
+      show(saved.indexOf("/static/uploads/") === 0 ? saved : "");
+    }
+    [file, link, remove].forEach(function (el) { if (el) el.addEventListener("change", refresh); });
   })();
 </script>
 {% endblock %}

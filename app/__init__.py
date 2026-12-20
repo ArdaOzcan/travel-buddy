@@ -13,9 +13,14 @@ from .recommendations import recommendations_bp
 from .reports import reports_bp
 from .trips import trips_bp
 from .group_chat import group_chat_blueprint
+from .photos import inject_nav_user, photo_src
 
 app = Flask(__name__)
 app.secret_key = os.getenv("JWT_SECRET_KEY", "dev-secret-key")
+
+# Profile photos: the |photo_src filter in templates and the small avatar in the menu.
+app.add_template_filter(photo_src, "photo_src")
+app.context_processor(inject_nav_user)
 
 
 def _wants_json_response() -> bool:

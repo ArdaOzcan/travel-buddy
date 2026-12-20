@@ -3,7 +3,7 @@
 
 {% set full_name = user.first_name ~ " " ~ user.last_name %}
 {% set initials = ((user.first_name or '')[:1] ~ (user.last_name or '')[:1])|upper %}
-{% set has_photo = user.profile_photo_url and user.profile_photo_url.startswith(('http://', 'https://')) %}
+{% set has_photo = user.profile_photo_url|photo_src %}
 {% set viewer = session.get("user_id") %}
 
 {% macro dmy(d) %}{{ d.strftime("%d/%m/%Y") }}{% endmacro %}
