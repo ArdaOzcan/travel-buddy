@@ -16,7 +16,7 @@ VALUES ('Spain', 'ES', 'ES');
 
 \echo '--- 4) Same country name twice -> UNIQUE uq_country_name'
 INSERT INTO Country (name, iso2_code, iso3_code)
-VALUES ('Turkey', 'TX', 'TXX');
+VALUES ((SELECT name FROM Country WHERE iso2_code = 'TR'), 'TX', 'TXX');
 
 \echo '--- 5) Delete a country that still has destinations -> FK RESTRICT'
 DELETE FROM Country WHERE iso2_code = 'TR';

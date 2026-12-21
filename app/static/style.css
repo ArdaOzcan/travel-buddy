@@ -2210,6 +2210,60 @@ body {
   padding: 0 1.4rem;
   font-size: 1rem;
 }
+/* Inline message edit: the bubble swaps its text for a textarea */
+.bubble.editing {
+  width: min(70%, 34rem);
+}
+.bubble.editing .text,
+.bubble.editing .bubble-foot {
+  display: none;
+}
+.page form.bubble-edit {
+  margin: 0.1rem 0 0.2rem;
+}
+.page form.bubble-edit textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
+  color: var(--ink);
+  background: #ffffff;
+  border: 1px solid #b9c4d4;
+  border-radius: 8px;
+}
+.be-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+.page form.bubble-edit .be-actions button {
+  padding: 0.25rem 0.8rem;
+  font-size: 0.85rem;
+}
+.page form.bubble-edit .be-cancel {
+  background: none;
+  color: #dde4ee;
+  border: 1px solid #b9c4d4;
+}
+.page form.bubble-edit .be-cancel:hover {
+  color: #ffffff;
+  border-color: #ffffff;
+  background: none;
+}
+.page form.bubble-edit .be-save {
+  background: #ffffff;
+  color: var(--header-bg);
+  border: 1px solid #ffffff;
+  font-weight: 600;
+}
+.page form.bubble-edit .be-save:hover {
+  background: #dde4ee;
+  border-color: #dde4ee;
+  color: var(--header-bg);
+}
 
 @media (max-width: 560px) {
   .ib-row {

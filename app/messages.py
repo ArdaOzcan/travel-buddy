@@ -358,3 +358,73 @@ def unsend_message(match_id, message_id):
 
     flash("Message unsent.", "success")
     return redirect(url_for("messages.conversation", match_id=match_id) + "#bottom")
+
+
+def _load_own_message(cur, match_id, message_id, user_id):
+    """Returns the message if it is in this chat and was sent by the user (404 / 403 otherwise)."""
+    _load_match_for_user(cur, match_id, user_id)
+    cur.execute(
+        """
+        SELECT message_id, sender_id, content, sent_at
+        FROM Message
+        WHERE message_id = %s AND match_id = %s;
+        """,
+        (message_id, match_id),
+    )
+    msg = cur.fetchone()
+    if msg is None:
+        abort(404)
+    if msg["sender_id"] != user_id:
+        abort(403)
+    return msg
+
+
+@messages_bp.route(
+    "/matches/<int:match_id>/messages/<int:message_id>/edit", methods=["POST"]
+)
+@login_required
+def edit_message(match_id, message_id):
+    """Saves the inline edit form from the chat page (only the sender can edit)."""
+    user_id = session["user_id"]
+    back = url_for("messages.conversation", match_id=match_id) + f"#m{message_id}"
+
+    content = request.form.get("content", "").strip()
+    if not content:
+        flash("Message cannot be empty. Use Unsend to remove it.", "error")
+        return redirect(back)
+    if len(content) > MAX_MESSAGE_LENGTH:
+        flash(f"Message can be at most {MAX_MESSAGE_LENGTH} characters.", "error")
+        return redirect(back)
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cur:
+            msg = _load_own_message(cur, match_id, message_id, user_id)
+            if content == msg["content"]:
+                return redirect(back)
+
+            # sender_id in the WHERE clause: only the author's own row can be changed.
+            cur.execute(
+                """
+                UPDATE Message
+                SET content = %s
+                WHERE message_id = %s
+                  AND match_id = %s
+                  AND sender_id = %s;
+                """,
+                (content, message_id, match_id, user_id),
+            )
+            updated = cur.rowcount
+        conn.commit()
+    except psycopg.Error as exc:
+        conn.rollback()
+        flash(f"Database error: {exc.diag.message_primary or exc}", "error")
+        return redirect(back)
+    finally:
+        conn.close()
+
+    if updated:
+        flash("Message edited.", "success")
+    else:
+        flash("The message could not be edited.", "error")
+    return redirect(back)

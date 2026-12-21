@@ -29,12 +29,27 @@
         <p class="chat-day"><span>{{ m.sent_at.strftime("%A, %d %B %Y") }}</span></p>
       {% endif %}
       {% set mine = m.sender_id == session['user_id'] %}
-      <div class="bubble {{ 'mine' if mine }}">
+      <div class="bubble {{ 'mine' if mine }}" id="m{{ m.message_id }}">
         {% if not mine %}<div class="meta">{{ m.sender_name }}</div>{% endif %}
         <div class="text">{{ m.content }}</div>
+        {% if mine %}
+          {# Inline edit form, shown inside the bubble when Edit is clicked. #}
+          <form class="bubble-edit" method="POST" hidden
+                action="{{ url_for('messages.edit_message', match_id=match.match_id, message_id=m.message_id) }}">
+            <label for="edit-{{ m.message_id }}" class="visually-hidden">Edit message</label>
+            <textarea id="edit-{{ m.message_id }}" name="content" maxlength="{{ max_length }}" required>{{ m.content }}</textarea>
+            <div class="be-actions">
+              <button type="button" class="be-cancel">Cancel</button>
+              <button type="submit" class="be-save">Save</button>
+            </div>
+          </form>
+        {% endif %}
         <div class="bubble-foot">
           <span class="time">{{ m.sent_at.strftime("%H:%M") }}</span>
           {% if mine %}
+            <form class="unsend">
+              <button type="button" class="be-open">Edit</button>
+            </form>
             <form class="unsend" method="POST"
                   action="{{ url_for('messages.unsend_message', match_id=match.match_id, message_id=m.message_id) }}"
                   onsubmit="return confirm('Unsend this message? It will be removed for both of you.');">
@@ -58,4 +73,32 @@
     <textarea id="msg" name="content" maxlength="{{ max_length }}" placeholder="Write a message..." required></textarea>
     <button type="submit">Send</button>
   </form>
+
+  <script>
+    // Edit opens the form inside the bubble; Cancel or Escape closes it and restores the text.
+    document.querySelectorAll(".chat .bubble.mine").forEach(function (bubble) {
+      var form = bubble.querySelector(".bubble-edit");
+      var openBtn = bubble.querySelector(".be-open");
+      if (!form || !openBtn) return;
+      var box = form.querySelector("textarea");
+      var original = box.value;
+
+      function close() {
+        box.value = original;
+        form.hidden = true;
+        bubble.classList.remove("editing");
+      }
+      openBtn.addEventListener("click", function () {
+        form.hidden = false;
+        bubble.classList.add("editing");
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      });
+      form.querySelector(".be-cancel").addEventListener("click", close);
+      box.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") close();
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+      });
+    });
+  </script>
 {% endblock %}
