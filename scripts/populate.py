@@ -1299,6 +1299,94 @@ def populate_reports(
     return inserted
 
 
+def get_trip_group_chats(cur) -> dict[int, tuple[set[int], datetime]]:
+    """Map trip_id -> (member_user_ids, earliest_group_time) for trips with accepted matches."""
+    cur.execute("""SELECT m.requester_trip_id, m.target_trip_id, 
+                t1.user_id AS requester_user_id, 
+                t2.user_id AS target_user_id, 
+                COALESCE(m.responded_at, m.created_at) AS matched_at 
+         FROM Match m 
+         JOIN Trip t1 ON t1.trip_id = m.requester_trip_id 
+         JOIN Trip t2 ON t2.trip_id = m.target_trip_id 
+         WHERE m.status = 'accepted' 
+         ORDER BY m.match_id
+        """)
+    groups: dict[int, tuple[set[int], datetime]] = {}
+    for r in cur:
+        for trip_id in (r["requester_trip_id"], r["target_trip_id"]):
+            members, earliest = groups.get(trip_id, (set(), r["matched_at"]))
+            members.add(r["requester_user_id"])
+            members.add(r["target_user_id"])
+            earliest = min(earliest, r["matched_at"])
+            groups[trip_id] = (members, earliest)
+    return groups
+
+
+def gen_trip_messages(
+    groups: dict[int, tuple[set[int], datetime]],
+    fake: Faker,
+    reference_time: datetime,
+) -> Iterator[tuple]:
+    for trip_id, (member_set, earliest_time) in groups.items():
+        members = sorted(member_set)
+        if len(members) < 2:
+            continue
+
+        n = random.choices(
+            [0, 1, 2, 3, 5, 8, 12],
+            weights=(10, 15, 20, 20, 15, 12, 8),
+        )[0]
+        if n == 0:
+            continue
+
+        window_start = min(earliest_time, reference_time)
+        delta_seconds = int((reference_time - window_start).total_seconds())
+        if delta_seconds <= 0:
+            continue
+
+        offsets = sorted(random.randint(0, delta_seconds) for _ in range(n))
+        for offset in offsets:
+            sender_id = random.choice(members)
+            sent_at = window_start + timedelta(seconds=offset)
+            if random.random() < 0.75:
+                content = fake.sentence(nb_words=random.randint(5, 15))
+            else:
+                content = fake.paragraph(nb_sentences=random.randint(1, 2))
+            yield (trip_id, sender_id, content, sent_at.isoformat(sep=" "))
+
+
+def populate_trip_messages(
+    seed: int = 1923,
+    reference_time: datetime | None = None,
+) -> int:
+    random.seed(seed)
+    Faker.seed(seed)
+    fake = Faker()
+    reference_time = (reference_time or datetime.now()).replace(microsecond=0)
+
+    sql = "COPY TripMessage (trip_id, sender_id, content, sent_at) FROM STDIN"
+    count = 0
+    try:
+        with get_db_connection() as conn, conn.cursor() as cur:
+            groups = get_trip_group_chats(cur)
+            if not groups:
+                raise RuntimeError(
+                    "No trips with accepted matches — cannot populate TripMessage."
+                )
+            logger.info(
+                "Loaded %d trip group chats for TripMessage generation", len(groups)
+            )
+
+            with cur.copy(sql) as copy:
+                for row in gen_trip_messages(groups, fake, reference_time):
+                    copy.write_row(row)
+                    count += 1
+    except psycopg.Error:
+        logger.exception("Failed to populate TripMessage")
+        raise
+    return count
+
+
 if __name__ == "__main__":
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
@@ -1318,3 +1406,4 @@ if __name__ == "__main__":
     print(f"Message: {populate_messages(seed=seed)}")
     print(f"Review: {populate_reviews(seed=seed)}")
     print(f"Report: {populate_reports(seed=seed)}")
+    print(f"TripMessage: {populate_trip_messages(seed=seed)}")
