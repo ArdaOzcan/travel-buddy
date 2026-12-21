@@ -280,6 +280,7 @@ def profile(user_id):
             interests = [row["name"] for row in cur.fetchall()]
 
             # 3 - user's trips (include private trips only on own profile)
+            # 3 - user's trips (include private trips only on own profile)
             visibility_clause = "" if is_own_profile else "AND t.visibility = 'public'"
             cur.execute(
                 f"""
@@ -289,7 +290,11 @@ def profile(user_id):
                        t.end_date,
                        t.travel_style,
                        t.visibility,
-                       (t.end_date >= CURRENT_DATE) AS is_upcoming,
+                       CASE
+                           WHEN CURRENT_DATE BETWEEN t.start_date AND t.end_date THEN 'active'
+                           WHEN t.start_date > CURRENT_DATE THEN 'upcoming'
+                           ELSE 'past'
+                       END AS trip_status,
                        d.name AS city,
                        c.name AS country_name,
                        COALESCE(ov.max_overlap_days, 0) AS overlap_days,
@@ -327,9 +332,11 @@ def profile(user_id):
             )
 
             all_trips = cur.fetchall()
-            upcoming_trips = [t for t in all_trips if t["is_upcoming"]]
+            active_trips = [t for t in all_trips if t["trip_status"] == "active"]
+            active_trips.reverse()  # started earliest first
+            upcoming_trips = [t for t in all_trips if t["trip_status"] == "upcoming"]
             upcoming_trips.reverse()  # soonest upcoming trip first
-            past_trips = [t for t in all_trips if not t["is_upcoming"]]
+            past_trips = [t for t in all_trips if t["trip_status"] == "past"]
 
             # 4 - reviews
             cur.execute(
@@ -372,10 +379,11 @@ def profile(user_id):
         user=user,
         age=age,
         interests=interests,
+        active_trips=active_trips,
         upcoming_trips=upcoming_trips,
         past_trips=past_trips,
         reviews=reviews,
-        my_review = my_review,
+        my_review=my_review,
         is_own_profile=is_own_profile,
     )
 

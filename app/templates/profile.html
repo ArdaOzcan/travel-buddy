@@ -92,11 +92,13 @@
 {% endmacro %}
 
 {# ---- Trips: small boarding passes ---- #}
-{% macro trips_passes(items, past=false) %}
+{% macro trips_passes(items, past=false, active=false) %}
   <ul class="pf-passes">
     {% for t in items %}
-      {% set left = (t.start_date - t.start_date.today()).days %}
-      <li class="pf-pass{{ ' is-past' if past }}">
+      {% set today = t.start_date.today() %}
+      {% set left = (t.start_date - today).days %}
+      {% set remaining = (t.end_date - today).days %}
+      <li class="pf-pass{{ ' is-past' if past }}{{ ' is-active' if active }}">
         <div class="pf-pass-main">
           <a class="pf-pass-city" href="{{ url_for('destination.destination_detail', destination_id=t.destination_id) }}">{{ t.city }}</a>
           <span class="muted">{{ t.country_name }}</span>
@@ -108,7 +110,17 @@
           {% if not past %}<div class="pf-pass-actions">{{ trip_action(t) }}</div>{% endif %}
         </div>
         <div class="pf-pass-stub">
-          {% if past %}<span>Past</span>{% else %}<b>{{ left }}</b><span>day{{ "s" if left != 1 }} to go</span>{% endif %}
+          {% if past %}
+            <span>Past</span>
+          {% elif active %}
+            {% if remaining == 0 %}
+              <span>Ends today</span>
+            {% else %}
+              <b>{{ remaining }}</b><span>day{{ "s" if remaining != 1 }} left</span>
+            {% endif %}
+          {% else %}
+            <b>{{ left }}</b><span>day{{ "s" if left != 1 }} to go</span>
+          {% endif %}
         </div>
       </li>
     {% endfor %}
@@ -205,6 +217,13 @@
     {% if user.bio %}<p class="pf-bio">{{ user.bio }}</p>{% endif %}
     {{ own_actions("pf-actions--in") }}
   </section>
+
+   {% if active_trips %}
+    <div class="section-head pf-section-head">
+      <h2 class="ds-heading">Active trips <span class="ds-count">{{ active_trips|length }}</span></h2>
+    </div>
+    {{ trips_passes(active_trips, active=true) }}
+  {% endif %}
 
   {{ trips_head() }}
   {% if upcoming_trips %}{{ trips_passes(upcoming_trips) }}{% else %}{{ no_trips() }}{% endif %}
