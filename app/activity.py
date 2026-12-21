@@ -174,13 +174,16 @@ def _render_activities(activity_form=None, status_code=200):
     finally:
         conn.close()
 
-    return render_template(
-        "activity.html",
-        activities=activities,
-        user_trips=user_trips,
-        viewer_id=viewer_id,
-        activity_form=activity_form,
-    ), status_code
+    return (
+        render_template(
+            "activity.html",
+            activities=activities,
+            user_trips=user_trips,
+            viewer_id=viewer_id,
+            activity_form=activity_form,
+        ),
+        status_code,
+    )
 
 
 @activity_bp.route("/activities/<int:activity_id>", methods=["GET"])
@@ -789,13 +792,17 @@ def respond_activity_request(activity_id: int, requester_id: int, action: str):
             req_row = cur.fetchone()
             if req_row is None or req_row["status"] != "pending":
                 conn.rollback()
-                flash("This join request does not exist or was already handled.", "error")
+                flash(
+                    "This join request does not exist or was already handled.", "error"
+                )
                 return redirect(redirect_url)
 
             if action == "accept":
                 if activity["status"] != "active":
                     conn.rollback()
-                    flash("You can only accept requests for active activities.", "error")
+                    flash(
+                        "You can only accept requests for active activities.", "error"
+                    )
                     return redirect(redirect_url)
 
                 cur.execute(
@@ -907,6 +914,9 @@ def leave_activity(activity_id: int):
     elif updated:
         flash("You left the activity.", "success")
     else:
-        flash("You are not currently a participant or requester in this activity.", "error")
+        flash(
+            "You are not currently a participant or requester in this activity.",
+            "error",
+        )
 
     return _redirect_after_action(activity_id)

@@ -17,8 +17,8 @@ from psycopg.rows import dict_row
 
 from .auth import login_required
 from .db import get_db_connection
+from .group_chat import get_group_members, is_group_chat_open
 from .recommendations import get_recommendations_data
-from .group_chat import is_group_chat_open, get_group_members
 
 trips_bp = Blueprint("trips", __name__)
 
@@ -180,7 +180,6 @@ def get_trip(trip_id: int):
                         }
                     )
 
-
             # Group chat button: shown to members when the group chat is open.
             group_size = 0
             if user_id is not None:
@@ -197,7 +196,9 @@ def get_trip(trip_id: int):
     trip_data["start_date"] = _format_date(trip_data["start_date"])
     trip_data["end_date"] = _format_date(trip_data["end_date"])
 
-    return render_template("trip.html", overlaps=overlaps,group_size=group_size, **trip_data)
+    return render_template(
+        "trip.html", overlaps=overlaps, group_size=group_size, **trip_data
+    )
 
 
 @trips_bp.route("/trips/<int:trip_id>/match/cancel", methods=["POST"])
@@ -318,7 +319,6 @@ def match_trip(trip_id: int):
     return _back(url_for("trips.get_trip", trip_id=trip_id))
 
 
-
 @trips_bp.route("/matches/<int:match_id>/unmatch", methods=["POST"])
 @login_required
 def unmatch(match_id):
@@ -351,10 +351,14 @@ def unmatch(match_id):
         conn.close()
 
     if deleted:
-        flash("You are no longer matched. Your private chat with this traveler was deleted.", "success")
+        flash(
+            "You are no longer matched. Your private chat with this traveler was deleted.",
+            "success",
+        )
     else:
         flash("Only your own accepted matches can be removed.", "error")
     return _back(url_for("trips.my_trips"))
+
 
 @trips_bp.route("/countries/<int:country_id>/cities", methods=["GET"])
 def country_cities(country_id):
@@ -377,13 +381,17 @@ def country_cities(country_id):
     finally:
         conn.close()
     return jsonify(
-        [{"id": r["destination_id"], "name": r["name"], "trips": r["trips"]} for r in rows]
+        [
+            {"id": r["destination_id"], "name": r["name"], "trips": r["trips"]}
+            for r in rows
+        ]
     )
 
 
 def find_overlapping_trip(cur, user_id, start_dt, end_dt, exclude_trip_id=None):
     """Returns one of the user's trips whose dates overlap these dates, or None.
-    Back-to-back trips are allowed: a trip may start on the day another one ends (travel day)."""
+    Back-to-back trips are allowed: a trip may start on the day another one ends (travel day).
+    """
     cur.execute(
         """
         SELECT t.trip_id, t.start_date, t.end_date, d.name AS city
@@ -396,7 +404,12 @@ def find_overlapping_trip(cur, user_id, start_dt, end_dt, exclude_trip_id=None):
         ORDER BY t.start_date
         LIMIT 1;
         """,
-        {"user_id": user_id, "start": start_dt, "end": end_dt, "exclude": exclude_trip_id},
+        {
+            "user_id": user_id,
+            "start": start_dt,
+            "end": end_dt,
+            "exclude": exclude_trip_id,
+        },
     )
     return cur.fetchone()
 
@@ -430,7 +443,7 @@ def create_trip():
     try:
         with conn.cursor() as cur:
 
-            #a traveler cannot be on two trips at the same time
+            # a traveler cannot be on two trips at the same time
             clash = find_overlapping_trip(cur, user_id, start_dt, end_dt)
             if clash:
                 flash(
@@ -440,7 +453,7 @@ def create_trip():
                     "error",
                 )
                 return redirect(url_for("trips.index"))
-                        
+
             cur.execute(
                 """
                 INSERT INTO Trip (user_id, destination_id, start_date, end_date, travel_style)
@@ -628,8 +641,12 @@ def edit_trip(trip_id):
 
             if request.method == "GET":
                 return render_template(
-                    "trip_edit.html", trip=trip, form=trip, today=today,
-                    travel_styles=TRAVEL_STYLES, visibilities=VISIBILITIES,
+                    "trip_edit.html",
+                    trip=trip,
+                    form=trip,
+                    today=today,
+                    travel_styles=TRAVEL_STYLES,
+                    visibilities=VISIBILITIES,
                 )
 
             f = request.form
@@ -661,7 +678,7 @@ def edit_trip(trip_id):
             if form["budget"]:
                 try:
                     budget = Decimal(form["budget"])
-                    if budget < 0 or budget >= Decimal("100000000"):
+                    if budget < 0 or budget >= Decimal(100000000):
                         errors.append("Budget must be between 0 and 99,999,999.")
                 except InvalidOperation:
                     errors.append("Budget must be a number.")
@@ -673,7 +690,9 @@ def edit_trip(trip_id):
 
             # Same rule as creating a trip; the trip itself is left out of the check.
             if not errors:
-                clash = find_overlapping_trip(cur, user_id, start_dt, end_dt, exclude_trip_id=trip_id)
+                clash = find_overlapping_trip(
+                    cur, user_id, start_dt, end_dt, exclude_trip_id=trip_id
+                )
                 if clash:
                     errors.append(
                         f"These dates overlap your trip to {clash['city']} "
@@ -683,10 +702,17 @@ def edit_trip(trip_id):
             if errors:
                 for e in errors:
                     flash(e, "error")
-                return render_template(
-                    "trip_edit.html", trip=trip, form=form, today=today,
-                    travel_styles=TRAVEL_STYLES, visibilities=VISIBILITIES,
-                ), 400
+                return (
+                    render_template(
+                        "trip_edit.html",
+                        trip=trip,
+                        form=form,
+                        today=today,
+                        travel_styles=TRAVEL_STYLES,
+                        visibilities=VISIBILITIES,
+                    ),
+                    400,
+                )
 
             cur.execute(
                 """
@@ -694,7 +720,15 @@ def edit_trip(trip_id):
                 SET start_date = %s, end_date = %s, budget = %s, travel_style = %s, visibility = %s
                 WHERE trip_id = %s AND user_id = %s;
                 """,
-                (start_dt, end_dt, budget, form["travel_style"], form["visibility"], trip_id, user_id),
+                (
+                    start_dt,
+                    end_dt,
+                    budget,
+                    form["travel_style"],
+                    form["visibility"],
+                    trip_id,
+                    user_id,
+                ),
             )
         conn.commit()
     except psycopg.Error as exc:

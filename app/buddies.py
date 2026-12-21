@@ -103,11 +103,15 @@ def find_buddies():
     by_trip = {t["trip_id"]: [] for t in my_trips}
     totals = {}
     for r in rows:
-        r["state"] = _get_match_state(r)  # accepted / pending / incoming / rejected / None
+        r["state"] = _get_match_state(
+            r
+        )  # accepted / pending / incoming / rejected / None
         by_trip[r["my_trip_id"]].append(r)
         totals[r["my_trip_id"]] = r["total_for_trip"]
     for t in my_trips:
         t["buddies"] = by_trip[t["trip_id"]]
         t["total"] = totals.get(t["trip_id"], 0)
 
-    return render_template("buddies.html", trips=my_trips, per_trip_limit=PER_TRIP_LIMIT)
+    return render_template(
+        "buddies.html", trips=my_trips, per_trip_limit=PER_TRIP_LIMIT
+    )

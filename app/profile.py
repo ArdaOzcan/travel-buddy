@@ -15,7 +15,12 @@ from psycopg.rows import dict_row
 
 from .auth import login_required
 from .db import get_db_connection
-from .photos import delete_uploaded_photo, is_uploaded_photo, read_uploaded_photo, save_photo
+from .photos import (
+    delete_uploaded_photo,
+    is_uploaded_photo,
+    read_uploaded_photo,
+    save_photo,
+)
 
 profile_bp = Blueprint("profile", __name__)
 
@@ -287,7 +292,15 @@ def profile(user_id):
                        (t.end_date >= CURRENT_DATE) AS is_upcoming,
                        d.name AS city,
                        c.name AS country_name,
-                       COALESCE(ov.max_overlap_days, 0) AS overlap_days
+                       COALESCE(ov.max_overlap_days, 0) AS overlap_days,
+                       EXISTS (
+                           SELECT 1
+                           FROM Match m
+                           JOIN Trip mt ON mt.trip_id = m.target_trip_id
+                           WHERE m.requester_trip_id = t.trip_id
+                             AND mt.user_id = %(viewer_id)s
+                             AND m.status = 'pending'
+                       ) AS has_incoming_request
                 FROM Trip t
                 JOIN Destination d ON d.destination_id = t.destination_id
                 JOIN Country c     ON c.country_id = d.country_id
@@ -312,6 +325,7 @@ def profile(user_id):
                     "is_own": is_own_profile,
                 },
             )
+
             all_trips = cur.fetchall()
             upcoming_trips = [t for t in all_trips if t["is_upcoming"]]
             upcoming_trips.reverse()  # soonest upcoming trip first

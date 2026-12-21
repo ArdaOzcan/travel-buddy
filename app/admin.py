@@ -412,7 +412,9 @@ def reports():
     status = request.args.get("status", "open")
     if status not in REPORT_STATUSES and status != "all":
         status = "open"
-    reported_id = request.args.get("user", type=int)  # optional: only the reports about one user
+    reported_id = request.args.get(
+        "user", type=int
+    )  # optional: only the reports about one user
 
     conn = get_db_connection()
     try:
@@ -447,7 +449,7 @@ def reports():
 
     finally:
         conn.close()
-        
+
     return render_template(
         "admin_reports.html",
         reports=rows,
@@ -464,7 +466,11 @@ def reports():
 @admin_required
 def handle_report(report_id):
     f = request.form
-    back = redirect(url_for("admin.reports", status=f.get("filter", "open"), user=f.get("user") or None))
+    back = redirect(
+        url_for(
+            "admin.reports", status=f.get("filter", "open"), user=f.get("user") or None
+        )
+    )
 
     new_status = f.get("status", "")
     notes = f.get("admin_notes", "").strip() or None

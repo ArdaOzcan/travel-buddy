@@ -1,4 +1,4 @@
-# Profile photos  
+# Profile photos
 # Users can upload a photo (saved under app/static/uploads/avatars) or paste an image link
 # User.profile_photo_url then holds either "/static/uploads/avatars/<file>" or an http(s) link
 
@@ -25,7 +25,7 @@ def _image_type(data):
         return "gif"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
-    
+
     return None
 
 
@@ -38,7 +38,7 @@ def read_uploaded_photo(file):
 
     if extension is None:
         return None, None, "The photo must be a JPG, PNG, GIF or WEBP image."
-    
+
     return data, extension, None
 
 
@@ -97,4 +97,7 @@ def inject_nav_user():
     if row is None:
         return {"nav_user": None}
     initials = ((row["first_name"] or "")[:1] + (row["last_name"] or "")[:1]).upper()
-    return {"nav_user": {"initials": initials, "photo": photo_src(row["profile_photo_url"])}}
+    return {
+        "nav_user": {"initials": initials, "photo": photo_src(row["profile_photo_url"])}
+    }
+

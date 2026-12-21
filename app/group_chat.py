@@ -3,11 +3,19 @@
 # match with this trip. Only group members can read or write the group chat.
 
 import psycopg
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from .auth import login_required
 from .db import get_db_connection
-
 
 group_chat_blueprint = Blueprint("group_chat", __name__)
 MAX_MESSAGE_LENGTH = 2000
@@ -149,7 +157,7 @@ def send(trip_id):
                 return redirect(url_for("group_chat.show", trip_id=trip_id))
 
             if len(content) > MAX_MESSAGE_LENGTH:
-                flash(f"Message limit exceeded.", "error")
+                flash("Message limit exceeded.", "error")
                 return redirect(url_for("group_chat.show", trip_id=trip_id))
 
             cur.execute(
