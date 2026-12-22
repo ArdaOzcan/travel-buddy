@@ -5,6 +5,37 @@
   {% set active = 'reports' %}{% include "admin_nav.html" %}
   <h1>Reports</h1>
 
+  {# Q-05 #}
+  {% if urgent is not none %}
+  <h2 class="ad-sub">Most urgent users</h2>
+  <p class="muted ad-note">
+    Travelers with at least 3 open reports, or with a severity of 4 or more
+    (harassment 3, inappropriate content 2, fake profile 2, spam 1, other 1).
+  </p>
+  <div class="table-wrap ad-table-wrap ad-urgent">
+  <table class="admin">
+    <tr><th>#</th><th>User</th><th>Open reports</th><th>Severity</th><th>Main reason</th><th>Earlier reports</th><th>Rating</th><th>Waiting</th><th>Suggestion</th><th></th></tr>
+    {% for u in urgent %}
+    <tr>
+      <td>{{ u.priority }}</td>
+      <td><a href="{{ url_for('profile.profile', user_id=u.user_id) }}">{{ u.reported_user }}</a></td>
+      <td>{{ u.open_reports }} <span class="muted">from {{ u.different_reporters }} traveler{{ "s" if u.different_reporters != 1 }}</span></td>
+      <td><b>{{ u.severity_score }}</b></td>
+      <td>{{ reason_labels[u.most_common_reason] }}</td>
+      <td>{% if u.past_resolved or u.past_dismissed %}{{ u.past_resolved }} resolved, {{ u.past_dismissed }} dismissed{% else %}<span class="muted">None</span>{% endif %}</td>
+      <td>{% if u.review_count %}{{ u.avg_rating }} <span class="muted">({{ u.review_count }})</span>{% else %}<span class="muted">No reviews</span>{% endif %}</td>
+      <td class="nowrap">{{ u.days_waiting }} day{{ "s" if u.days_waiting != 1 }}</td>
+      <td><span class="ad-flag{{ ' ad-flag--high' if u.suggested_action == 'suspend' }}">{{ u.suggested_action|capitalize }}</span></td>
+      <td class="nowrap"><a href="{{ url_for('admin.reports', status='open', user=u.user_id) }}">See reports</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="10">Nobody needs urgent action right now.</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+  <h2 class="ad-sub">All reports</h2>
+  {% endif %}
+
   <form class="search" method="GET" action="{{ url_for('admin.reports') }}">
     {% if reported_id %}<input type="hidden" name="user" value="{{ reported_id }}">{% endif %}
     <select name="status" aria-label="Status">
@@ -33,11 +64,19 @@
       <td>
         <b>{{ reason_labels[r.reason] }}</b>
         {% if r.description %}<div>{{ r.description }}</div>{% endif %}
-        {% if r.message_content %}<div class="rp-quote rp-quote--small"><span class="muted">Reported message</span><p>{{ r.message_content }}</p></div>{% endif %}
+        {% if r.message_content %}
+        <div class="rp-quote rp-quote--small">
+          <span class="muted">Reported message</span><p>{{ r.message_content }}</p>
+          {# sends the decision form of this row to another route, so the note goes with it #}
+          <button type="submit" class="ad-delete" form="report-{{ r.report_id }}"
+                  formaction="{{ url_for('admin.remove_reported_message', report_id=r.report_id) }}"
+                  onclick="return confirm('Remove this message from the chat? This cannot be undone.');">Remove message</button>
+        </div>
+        {% endif %}
       </td>
       <td class="nowrap muted">{{ r.created_at.strftime("%d %b %Y") }}</td>
       <td>
-        <form class="ad-decision" method="POST" action="{{ url_for('admin.handle_report', report_id=r.report_id) }}">
+        <form class="ad-decision" id="report-{{ r.report_id }}" method="POST" action="{{ url_for('admin.handle_report', report_id=r.report_id) }}">
           <input type="hidden" name="filter" value="{{ status }}">
           {% if reported_id %}<input type="hidden" name="user" value="{{ reported_id }}">{% endif %}
           <select name="status" class="ad-pill" aria-label="Status of report {{ r.report_id }}">
