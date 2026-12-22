@@ -958,6 +958,52 @@ body {
   color: var(--accent-ink);
   text-decoration: none;
 }
+/* optional fields under the search bar */
+.ts-more {
+  grid-column: 1 / -1;
+  order: 1;
+}
+.ts-more > summary {
+  display: inline-block;
+  color: var(--header-ink);
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.ts-more > summary::-webkit-details-marker {
+  display: none;
+}
+.ts-more > summary::before {
+  content: "+";
+  display: inline-block;
+  width: 1rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+.ts-more[open] > summary::before {
+  content: "–";
+}
+.ts-more > summary:hover {
+  color: #ffffff;
+}
+.ts-more > summary span {
+  font-weight: 400;
+  opacity: 0.8;
+}
+.ts-more-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.7rem;
+}
+.ts-more-fields .ts-field:first-child {
+  flex: 0 1 11rem;
+}
+.ts-more-fields .ts-field:last-child {
+  flex: 0 1 21rem;
+}
+
 .band-actions {
   display: flex;
   gap: 0.75rem;
@@ -1090,6 +1136,9 @@ body {
   }
   .page .ts-submit {
     grid-column: span 3;
+  }
+  .ts-more {
+    order: 0;  /* above the button, which is a full row here */
   }
 }
 @media (max-width: 640px) {
@@ -3879,6 +3928,21 @@ body {
 }
 .page .ad-decision .ad-save {
   align-self: flex-start;
+}
+.page .ad-sub {
+  margin: 1.5rem 0 0.4rem;
+  font-size: 1.2rem;
+}
+.page .ad-urgent table.admin td {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.page .ad-flag--high {
+  background: var(--error-bg);
+  color: var(--error-ink);
+}
+.page .rp-quote .ad-delete {
+  margin-top: 0.5rem;
 }
 
 /* Profile photo: small avatar in the menu, upload field in settings */
