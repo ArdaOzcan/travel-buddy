@@ -1,3 +1,6 @@
+#docker compose exec web python scripts/populate.py
+
+
 from __future__ import annotations
 
 import bisect
