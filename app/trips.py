@@ -29,7 +29,13 @@ VISIBILITIES = ("public", "private")
 
 @trips_bp.route("/", methods=["GET"])
 def index():
+    return show_home()
+
+
+def show_home(form=None, status=200):
+    """Home page. After an error in the trip form it is shown again with what the user typed."""
     user_id = session.get("user_id")
+    form = form or {}
 
     conn = get_db_connection()
     try:
@@ -67,6 +73,16 @@ def index():
                 """
             )
             explore = cur.fetchall()
+
+            # the form sends only the city, its country is needed to select both again
+            form_country_id = None
+            if form.get("destination_id"):
+                cur.execute(
+                    "SELECT country_id FROM Destination WHERE destination_id = %s;",
+                    (form["destination_id"],),
+                )
+                row = cur.fetchone()
+                form_country_id = row["country_id"] if row else None
     finally:
         conn.close()
 
@@ -74,9 +90,17 @@ def index():
         e["url"] = url_for("destination.destination_detail", destination_id=e["destination_id"])
 
     # today: lower bound for the trip date pickers and "departs in" on the boards
-    return render_template(
-        "index.html", countries=countries, today=date.today(), explore=explore, **recs
+    page = render_template(
+        "index.html",
+        countries=countries,
+        today=date.today(),
+        explore=explore,
+        form=form,
+        form_country_id=form_country_id,
+        travel_styles=TRAVEL_STYLES,
+        **recs,
     )
+    return page, status
 
 
 def _format_date(d):
@@ -431,37 +455,47 @@ def read_budget(text):
 @trips_bp.route("/trips", methods=["POST"])
 @login_required
 def create_trip():
-    user_id = session.get("user_id")
+    user_id = session["user_id"]
+    f = request.form
+    form = {
+        "destination_id": f.get("destination_id", type=int),
+        "start_date": f.get("start_date", "").strip(),
+        "end_date": f.get("end_date", "").strip(),
+        "budget": f.get("budget", "").strip(),
+        "travel_style": f.get("travel_style", "budget").strip(),
+        "visibility": f.get("visibility", "public"),
+    }
+    errors = []
 
-    destination_id = request.form.get("destination_id", "").strip()
-    start_str = request.form.get("start_date", "").strip()
-    end_str = request.form.get("end_date", "").strip()
-    travel_style = request.form.get("travel_style", "budget").strip()
-    visibility = request.form.get("visibility", "public")
+    start_dt = end_dt = None
+    if not all([form["destination_id"], form["start_date"], form["end_date"]]):
+        errors.append("Destination, start date, and end date are required.")
+    else:
+        try:
+            start_dt = date.fromisoformat(form["start_date"])
+            end_dt = date.fromisoformat(form["end_date"])
+        except ValueError:
+            errors.append("Please enter valid start and end dates.")
+        else:
+            if end_dt < start_dt:
+                errors.append("End date cannot be earlier than start date.")
+            # the browser checks this too, but it can be turned off there
+            if start_dt < date.today():
+                errors.append("Start date can't be in the past.")
 
-    if not all([destination_id, start_str, end_str]):
-        flash("Destination, start date, and end date are required.", "error")
-        return redirect(url_for("trips.index"))
-
-    try:
-        start_dt = date.fromisoformat(start_str)
-        end_dt = date.fromisoformat(end_str)
-    except ValueError:
-        flash("Please enter valid start and end dates.", "error")
-        return redirect(url_for("trips.index"))
-
-    if end_dt < start_dt:
-        flash("End date cannot be earlier than start date.", "error")
-        return redirect(url_for("trips.index"))
-
-    budget, budget_error = read_budget(request.form.get("budget", "").strip())
+    budget, budget_error = read_budget(form["budget"])
     if budget_error:
-        flash(budget_error, "error")
-        return redirect(url_for("trips.index"))
+        errors.append(budget_error)
+    if form["travel_style"] not in TRAVEL_STYLES:
+        errors.append("Please choose a travel style.")
+    if form["visibility"] not in VISIBILITIES:
+        errors.append("Please choose who can see this trip.")
 
-    if visibility not in VISIBILITIES:
-        flash("Please choose who can see this trip.", "error")
-        return redirect(url_for("trips.index"))
+    # NFR-02: wrong input gets a 400 and a message, and the form keeps its values
+    if errors:
+        for e in errors:
+            flash(e, "error")
+        return show_home(form, 400)
 
     conn = get_db_connection()
     try:
@@ -476,7 +510,7 @@ def create_trip():
                     "Trips can't overlap, choose other dates or edit that trip.",
                     "error",
                 )
-                return redirect(url_for("trips.index"))
+                return show_home(form, 400)
 
             cur.execute(
                 """
@@ -484,14 +518,22 @@ def create_trip():
                                   budget, travel_style, visibility)
                 VALUES (%s, %s, %s, %s, %s, %s, %s);
                 """,
-                (user_id, destination_id, start_dt, end_dt, budget, travel_style, visibility),
+                (
+                    user_id,
+                    form["destination_id"],
+                    start_dt,
+                    end_dt,
+                    budget,
+                    form["travel_style"],
+                    form["visibility"],
+                ),
             )
         conn.commit()
         flash("Trip added!", "success")
     except psycopg.Error as exc:
         conn.rollback()
         flash(f"Database error: {exc.diag.message_primary or exc}", "error")
-        return redirect(url_for("trips.index"))
+        return show_home(form, 400)
     finally:
         conn.close()
 
