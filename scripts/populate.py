@@ -185,7 +185,8 @@ def gen_users(fake: Faker, count: int) -> Iterator[tuple]:
         yield (
             email,
             password_hash,
-            random.choice(roles),
+            # 5 admins are enough, all of them are among the first users
+            "admin" if random.choice(roles) == "admin" and i < 46 else "user",
             random.choice(statuses),
             fake.first_name()[:50],
             fake.last_name()[:50],
@@ -507,52 +508,48 @@ def populate_trips(
 
 
 def gen_matches(
-    public_trips: list[tuple[int, int]],
+    public_trips: list[tuple[int, int, int, date, date]],
     reference_time: datetime,
 ) -> Iterator[tuple]:
-    if len(public_trips) < 2:
-        return
+    # same rule as the app: same city, overlapping dates, two different travelers
+    trips_by_city: dict[int, list[tuple]] = {}
+    for trip in public_trips:
+        trips_by_city.setdefault(trip[2], []).append(trip)
 
     seen_pairs: set[tuple[int, int]] = set()
 
-    for trip_id, user_id in public_trips:
-        # Most trips get zero requests; a few popular ones get several.
-        n_requests = random.choices([0, 1, 2, 3], weights=[60, 30, 8, 2])[0]
-        made = 0
-        attempts = 0
-        while made < n_requests and attempts < n_requests * 20:
-            attempts += 1
-            target_trip_id, target_user_id = random.choice(public_trips)
-            if target_trip_id == trip_id:
-                continue
-            if target_user_id == user_id:
-                continue
+    for trip_id, user_id, destination_id, start, end in public_trips:
+        buddies = [
+            (other_id, other_start)
+            for other_id, other_user, _, other_start, other_end in trips_by_city[destination_id]
+            if other_user != user_id and other_start <= end and other_end >= start
+        ]
+        if not buddies:
+            continue
+
+        n_requests = random.choices([0, 1, 2, 3, 4], weights=[15, 35, 25, 15, 10])[0]
+        for target_trip_id, target_start in random.sample(
+            buddies, min(n_requests, len(buddies))
+        ):
             pair = tuple(sorted((trip_id, target_trip_id)))
             if pair in seen_pairs:
                 continue
             seen_pairs.add(pair)
-            made += 1
 
             status = random.choices(
                 ("pending", "accepted", "rejected"),
-                weights=(60, 25, 15),
+                weights=(35, 50, 15),
             )[0]
 
-            if status == "pending":
-                # Pending matches tend to be recent.
-                created_at = reference_time - timedelta(
-                    days=random.randint(0, 30),
-                    hours=random.randint(0, 23),
-                    minutes=random.randint(0, 59),
-                )
-                responded_at = None
-            else:
-                # Enough lead time that created_at + window <= reference_time.
-                created_at = reference_time - timedelta(
-                    days=random.randint(7, 365),
-                    hours=random.randint(0, 23),
-                    minutes=random.randint(0, 59),
-                )
+            # people match before they travel, and never in the future
+            days_together = datetime.combine(max(start, target_start), datetime.min.time())
+            created_at = min(reference_time, days_together) - timedelta(
+                days=random.randint(8, 60),
+                hours=random.randint(0, 23),
+                minutes=random.randint(0, 59),
+            )
+            responded_at = None
+            if status != "pending":
                 responded_at = created_at + timedelta(hours=random.randint(1, 24 * 7))
 
             yield (
@@ -581,16 +578,16 @@ def populate_matches(
     try:
         with get_db_connection() as conn, conn.cursor() as cur:
             cur.execute(
-                "SELECT trip_id, user_id FROM Trip "
+                "SELECT trip_id, user_id, destination_id, start_date, end_date FROM Trip "
                 "WHERE visibility = 'public' ORDER BY trip_id"
             )
-            public_trips = [(r["trip_id"], r["user_id"]) for r in cur]
+            public_trips = [tuple(r.values()) for r in cur]
 
             if len(public_trips) < 2:
                 raise RuntimeError(
                     "Not enough public trips to form matches — run populate_trips() first."
                 )
-            if len({u for _, u in public_trips}) < 2:
+            if len({t[1] for t in public_trips}) < 2:
                 raise RuntimeError(
                     "All public trips belong to the same user — cannot form matches."
                 )
@@ -598,7 +595,7 @@ def populate_matches(
             logger.info(
                 "Loaded %d public trips (%d users) for match generation",
                 len(public_trips),
-                len({u for _, u in public_trips}),
+                len({t[1] for t in public_trips}),
             )
 
             with cur.copy(sql) as copy:
@@ -645,54 +642,44 @@ MEETING_POINTS = (
 )
 
 
-def get_user_destinations(cur) -> dict[int, list[int]]:
-    """Map each user with at least one trip to the destinations they've visited."""
-    cur.execute("SELECT user_id, destination_id FROM Trip ORDER BY user_id, trip_id")
-    out: dict[int, list[int]] = {}
+def get_user_trips(cur) -> dict[int, list[tuple[int, date, date]]]:
+    """Map each user to their trips: (destination_id, start_date, end_date)."""
+    cur.execute(
+        "SELECT user_id, destination_id, start_date, end_date "
+        "FROM Trip ORDER BY user_id, trip_id"
+    )
+    out: dict[int, list[tuple[int, date, date]]] = {}
     for r in cur:
-        out.setdefault(r["user_id"], []).append(r["destination_id"])
+        out.setdefault(r["user_id"], []).append(
+            (r["destination_id"], r["start_date"], r["end_date"])
+        )
     return out
 
 
 def gen_activities(
-    user_destinations: dict[int, list[int]],
+    user_trips: dict[int, list[tuple[int, date, date]]],
     fake: Faker,
     reference_time: datetime,
 ) -> Iterator[tuple]:
-    statuses = ("active", "completed", "cancelled")
-    status_weights = (60, 25, 15)
-
-    for user_id, destinations in user_destinations.items():
+    for user_id, trips in user_trips.items():
         n_activities = random.choices([0, 1, 2, 3], weights=(50, 30, 15, 5))[0]
         for _ in range(n_activities):
-            destination_id = random.choice(destinations)
+            # an activity takes place in the city and on a day of one of the organizer's trips
+            destination_id, trip_start, trip_end = random.choice(trips)
+            day = trip_start + timedelta(days=random.randint(0, (trip_end - trip_start).days))
+            start_time = datetime.combine(day, datetime.min.time()) + timedelta(
+                hours=random.randint(9, 18),
+                minutes=random.choice((0, 15, 30, 45)),
+            )
 
-            status = random.choices(statuses, weights=status_weights)[0]
-            if status == "active":
-                start_time = reference_time + timedelta(
-                    days=random.randint(0, 60),
-                    hours=random.randint(0, 23),
-                    minutes=random.randint(0, 59),
-                )
-            elif status == "completed":
-                start_time = reference_time - timedelta(
-                    days=random.randint(1, 365),
-                    hours=random.randint(0, 23),
-                    minutes=random.randint(0, 59),
-                )
-            else:  # cancelled
-                start_time = reference_time + timedelta(
-                    days=random.randint(-30, 30),
-                    hours=random.randint(0, 23),
-                    minutes=random.randint(0, 59),
-                )
+            if random.random() < 0.15:
+                status = "cancelled"
+            else:
+                status = "active" if start_time > reference_time else "completed"
 
             # 70% of activities have a known end_time; the rest are open-ended.
             if random.random() < 0.7:
-                end_time = start_time + timedelta(
-                    hours=random.randint(1, 8),
-                    minutes=random.randint(0, 59),
-                )
+                end_time = start_time + timedelta(hours=random.randint(1, 4))
             else:
                 end_time = None
 
@@ -761,18 +748,18 @@ def populate_activities(
     count = 0
     try:
         with get_db_connection() as conn, conn.cursor() as cur:
-            user_destinations = get_user_destinations(cur)
+            user_trips = get_user_trips(cur)
 
-            if not user_destinations:
+            if not user_trips:
                 raise RuntimeError(
                     "No trips found — run populate_trips() first so organizers "
                     "have a destination to host activities at."
                 )
 
-            logger.info("Loaded trips for %d organizing users", len(user_destinations))
+            logger.info("Loaded trips for %d organizing users", len(user_trips))
 
             with cur.copy(sql) as copy:
-                for row in gen_activities(user_destinations, fake, reference_time):
+                for row in gen_activities(user_trips, fake, reference_time):
                     copy.write_row(row)
                     count += 1
     except psycopg.Error:
@@ -826,6 +813,9 @@ def gen_activity_participants(
         created_at,
         activity_status,
     ) in activities:
+        # the organizer always takes part, like in the app
+        yield (organizer_id, activity_id, created_at.isoformat(sep=" "), "joined")
+
         capacity = max_participants - 1
         if capacity <= 0:
             continue
@@ -974,21 +964,24 @@ def populate_user_interests(seed: int = 1923) -> int:
     return count
 
 
+CHAT_DAYS = 30  # people write in the first weeks after they match
+
+
 def get_matches_with_owners(cur) -> list[tuple]:
     cur.execute(
-        "SELECT m.match_id, m.status, m.created_at, "
+        "SELECT m.match_id, m.responded_at, "
         "       t1.user_id AS requester_user_id, "
         "       t2.user_id AS target_user_id "
         "FROM Match m "
         "JOIN Trip t1 ON t1.trip_id = m.requester_trip_id "
         "JOIN Trip t2 ON t2.trip_id = m.target_trip_id "
+        "WHERE m.status = 'accepted' "  # the chat opens only after the request is accepted
         "ORDER BY m.match_id"
     )
     return [
         (
             r["match_id"],
-            r["status"],
-            r["created_at"],
+            r["responded_at"],
             r["requester_user_id"],
             r["target_user_id"],
         )
@@ -999,24 +992,19 @@ def get_matches_with_owners(cur) -> list[tuple]:
 def gen_messages(
     matches: list[tuple], fake: Faker, reference_time: datetime
 ) -> Iterator[tuple]:
-    for match_id, match_status, match_created_at, req_uid, tgt_uid in matches:
+    for match_id, matched_at, req_uid, tgt_uid in matches:
         if req_uid == tgt_uid:
             continue  # our Match gen forbids this, but be defensive
 
-        if match_status == "accepted":
-            n = random.choices(
-                [0, 1, 2, 3, 4, 5, 6, 8, 10],
-                weights=(3, 10, 12, 15, 15, 12, 10, 8, 15),
-            )[0]
-        elif match_status == "pending":
-            n = random.choices([0, 1, 2, 3, 4], weights=(10, 35, 30, 15, 10))[0]
-        else:  # rejected
-            n = random.choices([0, 1, 2, 3], weights=(20, 40, 25, 15))[0]
-
+        n = random.choices(
+            [0, 1, 2, 3, 4, 5, 6, 8, 10],
+            weights=(3, 10, 12, 15, 15, 12, 10, 8, 15),
+        )[0]
         if n == 0:
             continue
 
-        delta_seconds = int((reference_time - match_created_at).total_seconds())
+        chat_end = min(reference_time, matched_at + timedelta(days=CHAT_DAYS))
+        delta_seconds = int((chat_end - matched_at).total_seconds())
         if delta_seconds <= 0:
             continue
 
@@ -1025,7 +1013,7 @@ def gen_messages(
 
         for offset in offsets:
             sender_id = random.choice([req_uid, tgt_uid])
-            sent_at = match_created_at + timedelta(seconds=offset)
+            sent_at = matched_at + timedelta(seconds=offset)
 
             age_days = (reference_time - sent_at).total_seconds() / 86400
             if age_days > 7:
@@ -1056,9 +1044,9 @@ def populate_messages(seed: int = 1923, reference_time: datetime | None = None) 
             matches = get_matches_with_owners(cur)
             if not matches:
                 raise RuntimeError(
-                    "Match table is empty — run populate_matches() first."
+                    "No accepted matches — run populate_matches() first."
                 )
-            logger.info("Loaded %d matches for message generation", len(matches))
+            logger.info("Loaded %d accepted matches for message generation", len(matches))
 
             with cur.copy(sql) as copy:
                 for row in gen_messages(matches, fake, reference_time):
@@ -1070,18 +1058,20 @@ def populate_messages(seed: int = 1923, reference_time: datetime | None = None) 
     return count
 
 
-def get_accepted_match_pairs(cur) -> list[tuple[int, int, datetime]]:
+def get_finished_match_pairs(cur) -> list[tuple[int, int, datetime]]:
+    """Accepted matches where both trips are over, with the day the second one ended."""
     cur.execute(
         "SELECT t1.user_id AS requester_user_id, "
         "       t2.user_id AS target_user_id, "
-        "       COALESCE(m.responded_at, m.created_at) AS matched_at "
+        "       GREATEST(t1.end_date, t2.end_date)::timestamp AS ended_at "
         "FROM Match m "
         "JOIN Trip t1 ON t1.trip_id = m.requester_trip_id "
         "JOIN Trip t2 ON t2.trip_id = m.target_trip_id "
         "WHERE m.status = 'accepted' "
+        "  AND t1.end_date < CURRENT_DATE AND t2.end_date < CURRENT_DATE "
         "ORDER BY m.match_id"
     )
-    return [(r["requester_user_id"], r["target_user_id"], r["matched_at"]) for r in cur]
+    return [(r["requester_user_id"], r["target_user_id"], r["ended_at"]) for r in cur]
 
 
 def gen_reviews(
@@ -1090,23 +1080,20 @@ def gen_reviews(
     reference_time: datetime,
 ) -> Iterator[tuple]:
     seen: set[tuple[int, int]] = set()
-    for user_a, user_b, matched_at in pairs:
+    for user_a, user_b, ended_at in pairs:
         if user_a == user_b:
             continue
         for reviewer, reviewed in ((user_a, user_b), (user_b, user_a)):
             if (reviewer, reviewed) in seen:
                 continue
-            if random.random() > 0.6:  # ~60% review rate per direction
+            if random.random() > 0.8:  # ~80% review rate per direction
                 continue
             seen.add((reviewer, reviewed))
 
-            window_start = min(matched_at, reference_time)
+            # written some time after the trips, the day they end is not enough
+            window_start = ended_at + timedelta(days=1)
             delta = int((reference_time - window_start).total_seconds())
-            created_at = (
-                window_start + timedelta(seconds=random.randint(0, delta))
-                if delta > 0
-                else window_start
-            )
+            created_at = window_start + timedelta(seconds=random.randint(0, max(delta, 0)))
 
             # People who actually met tend to rate positively.
             rating = random.choices([1, 2, 3, 4, 5], weights=(2, 6, 12, 35, 45))[0]
@@ -1130,13 +1117,13 @@ def populate_reviews(seed: int = 1923, reference_time: datetime | None = None) -
     count = 0
     try:
         with get_db_connection() as conn, conn.cursor() as cur:
-            pairs = get_accepted_match_pairs(cur)
+            pairs = get_finished_match_pairs(cur)
             if not pairs:
                 raise RuntimeError(
                     "No accepted matches — bump the 'accepted' weight in populate_matches() "
                     "or accept that Review will be empty."
                 )
-            logger.info("Loaded %d accepted-match pairs for reviews", len(pairs))
+            logger.info("Loaded %d finished matches for reviews", len(pairs))
 
             with cur.copy(sql) as copy:
                 for row in gen_reviews(pairs, fake, reference_time):
@@ -1148,22 +1135,19 @@ def populate_reviews(seed: int = 1923, reference_time: datetime | None = None) -
     return count
 
 
-def get_messages_by_pair(cur) -> dict[tuple[int, int], list[tuple[int, int]]]:
-    """(user_a, user_b) sorted to [(message_id, sender_id), ...]."""
+def get_reportable_messages(cur) -> list[tuple[int, int, int]]:
+    """(message_id, sender_id, reader_id): only the reader of a message can report it."""
     cur.execute(
         "SELECT msg.message_id, msg.sender_id, "
-        "       t1.user_id AS user_a, t2.user_id AS user_b "
+        "       CASE WHEN msg.sender_id = t1.user_id THEN t2.user_id "
+        "            ELSE t1.user_id END AS reader_id "
         "FROM Message msg "
         "JOIN Match m ON m.match_id = msg.match_id "
         "JOIN Trip t1 ON t1.trip_id = m.requester_trip_id "
         "JOIN Trip t2 ON t2.trip_id = m.target_trip_id "
         "ORDER BY msg.message_id"
     )
-    out: dict[tuple[int, int], list[tuple[int, int]]] = {}
-    for r in cur:
-        key = tuple(sorted((r["user_a"], r["user_b"])))
-        out.setdefault(key, []).append((r["message_id"], r["sender_id"]))
-    return out
+    return [tuple(r.values()) for r in cur]
 
 
 def get_admin_ids(cur) -> list[int]:
@@ -1184,7 +1168,7 @@ REASON_WEIGHTS = (40, 20, 20, 15, 5)
 def gen_reports(
     all_user_ids: list[int],
     admin_ids: list[int],
-    messages_by_pair: dict[tuple[int, int], list[tuple[int, int]]],
+    messages: list[tuple[int, int, int]],
     fake: Faker,
     reference_time: datetime,
     count: int,
@@ -1192,20 +1176,23 @@ def gen_reports(
     if len(all_user_ids) < 2:
         return
 
-    for _ in range(count):
-        reporter_id, reported_user_id = random.sample(all_user_ids, 2)
+    # a few travelers get several reports, so the urgent list (Q-05) has something to show
+    troublemakers = random.sample(all_user_ids, min(20, len(all_user_ids)))
+    seen: set[tuple[int, int]] = set()
 
-        # Try to attach a message sent by reported_user in a match both are in.
+    while len(seen) < count:
         reported_message_id = None
-        if random.random() < 0.5:
-            key = tuple(sorted((reporter_id, reported_user_id)))
-            candidates = [
-                mid
-                for mid, sid in messages_by_pair.get(key, [])
-                if sid == reported_user_id
-            ]
-            if candidates:
-                reported_message_id = random.choice(candidates)
+        if messages and random.random() < 0.4:
+            reported_message_id, reported_user_id, reporter_id = random.choice(messages)
+        else:
+            reporter_id, reported_user_id = random.sample(all_user_ids, 2)
+            if random.random() < 0.5:
+                reported_user_id = random.choice(troublemakers)
+
+        # one report per person, nobody reports themselves
+        if reporter_id == reported_user_id or (reporter_id, reported_user_id) in seen:
+            continue
+        seen.add((reporter_id, reported_user_id))
 
         reason = random.choices(REPORT_REASONS, weights=REASON_WEIGHTS)[0]
         status = random.choices(
@@ -1265,7 +1252,7 @@ def populate_reports(
             cur.execute('SELECT user_id FROM "User" ORDER BY user_id')
             all_user_ids = [r["user_id"] for r in cur]
             admin_ids = get_admin_ids(cur)
-            messages_by_pair = get_messages_by_pair(cur)
+            messages = get_reportable_messages(cur)
 
             if len(all_user_ids) < 2:
                 raise RuntimeError("User table needs at least 2 rows.")
@@ -1276,17 +1263,17 @@ def populate_reports(
                 )
 
             logger.info(
-                "Loaded %d users (%d admins), %d pair-bucketed messages",
+                "Loaded %d users (%d admins), %d messages",
                 len(all_user_ids),
                 len(admin_ids),
-                len(messages_by_pair),
+                len(messages),
             )
 
             with cur.copy(sql) as copy:
                 for row in gen_reports(
                     all_user_ids,
                     admin_ids,
-                    messages_by_pair,
+                    messages,
                     fake,
                     reference_time,
                     count,
@@ -1300,7 +1287,7 @@ def populate_reports(
 
 
 def get_trip_group_chats(cur) -> dict[int, tuple[set[int], datetime]]:
-    """Map trip_id -> (member_user_ids, earliest_group_time) for trips with accepted matches."""
+    """Map trip_id -> (member_user_ids, time the last member joined) for accepted matches."""
     cur.execute("""SELECT m.requester_trip_id, m.target_trip_id, 
                 t1.user_id AS requester_user_id, 
                 t2.user_id AS target_user_id, 
@@ -1314,11 +1301,11 @@ def get_trip_group_chats(cur) -> dict[int, tuple[set[int], datetime]]:
     groups: dict[int, tuple[set[int], datetime]] = {}
     for r in cur:
         for trip_id in (r["requester_trip_id"], r["target_trip_id"]):
-            members, earliest = groups.get(trip_id, (set(), r["matched_at"]))
+            members, complete_at = groups.get(trip_id, (set(), r["matched_at"]))
             members.add(r["requester_user_id"])
             members.add(r["target_user_id"])
-            earliest = min(earliest, r["matched_at"])
-            groups[trip_id] = (members, earliest)
+            complete_at = max(complete_at, r["matched_at"])
+            groups[trip_id] = (members, complete_at)
     return groups
 
 
@@ -1327,9 +1314,9 @@ def gen_trip_messages(
     fake: Faker,
     reference_time: datetime,
 ) -> Iterator[tuple]:
-    for trip_id, (member_set, earliest_time) in groups.items():
+    for trip_id, (member_set, complete_at) in groups.items():
         members = sorted(member_set)
-        if len(members) < 2:
+        if len(members) < 3:  # with 2 people there is only the private chat
             continue
 
         n = random.choices(
@@ -1339,8 +1326,9 @@ def gen_trip_messages(
         if n == 0:
             continue
 
-        window_start = min(earliest_time, reference_time)
-        delta_seconds = int((reference_time - window_start).total_seconds())
+        window_start = complete_at
+        chat_end = min(reference_time, window_start + timedelta(days=CHAT_DAYS))
+        delta_seconds = int((chat_end - window_start).total_seconds())
         if delta_seconds <= 0:
             continue
 
