@@ -176,3 +176,44 @@ def send(trip_id):
         connection.close()
 
     return redirect(url_for("group_chat.show", trip_id=trip_id) + '#bottom')
+
+
+@group_chat_blueprint.route(
+    "/trips/<int:trip_id>/group/<int:message_id>/unsend", methods=["POST"]
+)
+@login_required
+def unsend(trip_id, message_id):
+    user_id = session["user_id"]
+
+    connection = get_db_connection()
+    try:
+        with connection.cursor() as cur:
+            trip, members = load_group(cur, trip_id)
+            if not is_member(members, user_id):
+                abort(403)
+
+            # sender_id in the WHERE: nobody can delete a message of someone else
+            cur.execute(
+                """
+                DELETE FROM TripMessage
+                WHERE trip_message_id = %s
+                  AND trip_id = %s
+                  AND sender_id = %s;
+                """,
+                (message_id, trip_id, user_id),
+            )
+            deleted = cur.rowcount > 0
+        connection.commit()
+
+    except psycopg.Error as exc:
+        connection.rollback()
+        flash(f"Database error: {exc.diag.message_primary}", "error")
+        return redirect(url_for("group_chat.show", trip_id=trip_id))
+    finally:
+        connection.close()
+
+    if deleted:
+        flash("Message unsent.", "success")
+    else:
+        flash("You can only unsend your own messages.", "error")
+    return redirect(url_for("group_chat.show", trip_id=trip_id) + "#bottom")
