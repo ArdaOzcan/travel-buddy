@@ -10,17 +10,17 @@
         <div class="ticket-row">
           <div class="ticket-field">
             <label for="first_name">First name</label>
-            <input id="first_name" type="text" name="first_name" autocomplete="given-name" required>
+            <input id="first_name" type="text" name="first_name" value="{{ form.first_name }}" autocomplete="given-name" required>
           </div>
           <div class="ticket-field">
             <label for="last_name">Last name</label>
-            <input id="last_name" type="text" name="last_name" autocomplete="family-name" required>
+            <input id="last_name" type="text" name="last_name" value="{{ form.last_name }}" autocomplete="family-name" required>
           </div>
         </div>
 
         <div class="ticket-field">
           <label for="email">E-mail</label>
-          <input id="email" type="email" name="email" autocomplete="email" required>
+          <input id="email" type="email" name="email" value="{{ form.email }}" autocomplete="email" required>
         </div>
 
         <div class="ticket-field">

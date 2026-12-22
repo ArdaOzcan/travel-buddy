@@ -79,7 +79,7 @@ def admin_required(view_func):
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "GET":
-        return render_template("register.html")
+        return render_template("register.html", form={})
 
     # 1- read from form
     first_name = request.form.get("first_name", "").strip()
@@ -90,7 +90,7 @@ def register():
     # 2- check for any missing
     if not all([first_name, last_name, email, password]):
         flash("All fields are required.", "error")
-        return redirect(url_for("auth.register"))
+        return render_template("register.html", form=request.form), 400
 
     # 3- hash the password
     password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode(
@@ -113,13 +113,13 @@ def register():
 
     except psycopg.errors.UniqueViolation:
         connection.rollback()
-        flash("This e-mail is already registerd.", "error")
-        return redirect(url_for("auth.register"))
+        flash("This e-mail is already registered.", "error")
+        return render_template("register.html", form=request.form), 400
 
     except psycopg.Error as exc:
         connection.rollback()
         flash(f"Database error: {exc.diag.message_primary}", "error")
-        return redirect(url_for("auth.register"))
+        return render_template("register.html", form=request.form), 400
 
     finally:
         connection.close()
