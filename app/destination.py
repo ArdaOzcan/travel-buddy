@@ -38,7 +38,8 @@ def destination_detail(destination_id: int):
                 """
                 SELECT COUNT(*)                   AS upcoming_trips,
                        COUNT(DISTINCT t.user_id)  AS travelers,
-                       MIN(t.start_date)          AS next_trip_starts
+                       -- trips that already started are not a "next departure"
+                       MIN(t.start_date) FILTER (WHERE t.start_date >= CURRENT_DATE) AS next_trip_starts
                 FROM Trip t
                 JOIN "User" u ON u.user_id = t.user_id
                 WHERE t.destination_id = %s

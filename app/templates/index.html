@@ -14,7 +14,7 @@
           <select id="country" required>
             <option value="" disabled selected>Choose a country</option>
             {% for c in countries %}
-              <option value="{{ c.country_id }}">{{ c.name }}</option>
+              <option value="{{ c.country_id }}" {{ "selected" if c.country_id == form_country_id }}>{{ c.name }}</option>
             {% endfor %}
           </select>
         </div>
@@ -28,38 +28,34 @@
 
         <div class="ts-field">
           <label for="start_date">Start date</label>
-          <input id="start_date" type="date" name="start_date" min="{{ today.isoformat() }}" required>
+          <input id="start_date" type="date" name="start_date" value="{{ form.start_date }}" min="{{ today.isoformat() }}" required>
         </div>
 
         <div class="ts-field">
           <label for="end_date">End date</label>
-          <input id="end_date" type="date" name="end_date" min="{{ today.isoformat() }}" required>
+          <input id="end_date" type="date" name="end_date" value="{{ form.end_date }}" min="{{ today.isoformat() }}" required>
         </div>
 
         <div class="ts-field">
           <label for="travel_style">Travel style</label>
           <select id="travel_style" name="travel_style">
-            <option value="budget">Budget</option>
-            <option value="backpacking">Backpacking</option>
-            <option value="comfort">Comfort</option>
-            <option value="luxury">Luxury</option>
-            <option value="adventure">Adventure</option>
+            {% for s in travel_styles %}<option value="{{ s }}" {{ "selected" if form.travel_style == s }}>{{ s|capitalize }}</option>{% endfor %}
           </select>
         </div>
 
         {# optional fields stay closed, so the form is still one line #}
-        <details class="ts-more">
+        <details class="ts-more" {{ "open" if form.budget or form.visibility == "private" }}>
           <summary>Budget and privacy <span>(optional)</span></summary>
           <div class="ts-more-fields">
             <div class="ts-field">
               <label for="budget">Budget in USD</label>
-              <input id="budget" type="number" name="budget" min="0" max="99999999" step="0.01" placeholder="e.g. 1500">
+              <input id="budget" type="number" name="budget" min="0" max="99999999" step="0.01" placeholder="e.g. 1500" value="{{ form.budget }}">
             </div>
             <div class="ts-field">
               <label for="visibility">Who can see this trip</label>
               <select id="visibility" name="visibility">
                 <option value="public">Public: travelers can find and match it</option>
-                <option value="private">Private: only you</option>
+                <option value="private" {{ "selected" if form.visibility == "private" }}>Private: only you</option>
               </select>
             </div>
           </div>
@@ -82,6 +78,7 @@
 
         const countrySelect = document.getElementById("country");
         const citySelect = document.getElementById("destination_id");
+        const savedCity = {{ form.get("destination_id")|tojson }};  // only after an error
         let requestId = 0;
 
         countrySelect.addEventListener("change", async () => {
@@ -111,11 +108,19 @@
             const popular = cities.filter(c => c.trips > 0).sort((a, b) => b.trips - a.trips).slice(0, 15);
             if (popular.length) addGroup("Popular with travelers", popular);
             addGroup("All cities (A–Z)", cities);
+            if (cities.some(c => c.id === savedCity)) citySelect.value = savedCity;
             citySelect.disabled = false;
           } catch (e) {
             citySelect.innerHTML = '<option value="" disabled selected>Could not load cities</option>';
           }
         });
+
+        {% if form %}
+        // the form came back with an error: load the cities again and pick the same one.
+        // the address is /trips here, so put the home page address back for a refresh
+        if (countrySelect.value) countrySelect.dispatchEvent(new Event("change"));
+        history.replaceState(null, "", "{{ url_for('trips.index') }}");
+        {% endif %}
       </script>
     {% else %}
       {# TODO (design): guest welcome is temporary; revisit later. #}
