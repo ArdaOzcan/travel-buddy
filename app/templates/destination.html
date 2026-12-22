@@ -67,7 +67,7 @@
     <div class="ds-board">
       <div class="ds-cell"><span>Upcoming trips</span><b>{{ stats.upcoming_trips }}</b></div>
       <div class="ds-cell"><span>Travelers</span><b>{{ stats.travelers }}</b></div>
-      <div class="ds-cell"><span>Next departure</span><b>{% if next_in is not none %}{{ dmy(stats.next_trip_starts) }} <small>in {{ next_in }} days</small>{% else %}—{% endif %}</b></div>
+      <div class="ds-cell"><span>Next departure</span><b>{% if next_in is not none %}{{ dmy(stats.next_trip_starts) }} <small>{% if next_in == 0 %}today{% else %}in {{ next_in }} day{{ "s" if next_in != 1 }}{% endif %}</small>{% else %}—{% endif %}</b></div>
     </div>
     {{ interests_row() }}
     {% if me %}
