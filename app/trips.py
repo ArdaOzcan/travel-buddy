@@ -118,12 +118,13 @@ def get_trip(trip_id: int):
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT  trip_id, d.destination_id, d.name AS destination_name, c.name AS country_name, start_date, end_date, t.travel_style,
+                SELECT  trip_id, d.destination_id, d.name AS destination_name, c.name AS country_name, start_date, end_date, t.travel_style, t.visibility,
                         d.latitude::float AS lat, d.longitude::float AS lng,
                         u.user_id AS organizer_id, CONCAT(u.first_name, ' ', u.last_name) AS organizer_name,
                         (t.user_id = %(user_id)s) AS is_own_trip
                 FROM Trip t, Destination d, "User" u, Country c
-                WHERE   t.trip_id = %(trip_id)s AND t.visibility = 'public' AND t.user_id = u.user_id
+                WHERE   t.trip_id = %(trip_id)s AND t.user_id = u.user_id
+                        AND (t.visibility = 'public' OR t.user_id = %(user_id)s)  -- private: only the owner
                         AND d.destination_id = t.destination_id
                         AND c.country_id = d.country_id;  
                 """,
@@ -414,6 +415,19 @@ def find_overlapping_trip(cur, user_id, start_dt, end_dt, exclude_trip_id=None):
     return cur.fetchone()
 
 
+def read_budget(text):
+    """The budget is optional: returns (budget or None, error or None)."""
+    if not text:
+        return None, None
+    try:
+        budget = Decimal(text)
+        if budget < 0 or budget >= 100000000:
+            return None, "Budget must be between 0 and 99,999,999."
+    except InvalidOperation:
+        return None, "Budget must be a number."
+    return budget, None
+
+
 @trips_bp.route("/trips", methods=["POST"])
 @login_required
 def create_trip():
@@ -423,6 +437,7 @@ def create_trip():
     start_str = request.form.get("start_date", "").strip()
     end_str = request.form.get("end_date", "").strip()
     travel_style = request.form.get("travel_style", "budget").strip()
+    visibility = request.form.get("visibility", "public")
 
     if not all([destination_id, start_str, end_str]):
         flash("Destination, start date, and end date are required.", "error")
@@ -437,6 +452,15 @@ def create_trip():
 
     if end_dt < start_dt:
         flash("End date cannot be earlier than start date.", "error")
+        return redirect(url_for("trips.index"))
+
+    budget, budget_error = read_budget(request.form.get("budget", "").strip())
+    if budget_error:
+        flash(budget_error, "error")
+        return redirect(url_for("trips.index"))
+
+    if visibility not in VISIBILITIES:
+        flash("Please choose who can see this trip.", "error")
         return redirect(url_for("trips.index"))
 
     conn = get_db_connection()
@@ -456,10 +480,11 @@ def create_trip():
 
             cur.execute(
                 """
-                INSERT INTO Trip (user_id, destination_id, start_date, end_date, travel_style)
-                VALUES (%s, %s, %s, %s, %s);
+                INSERT INTO Trip (user_id, destination_id, start_date, end_date,
+                                  budget, travel_style, visibility)
+                VALUES (%s, %s, %s, %s, %s, %s, %s);
                 """,
-                (user_id, destination_id, start_dt, end_dt, travel_style),
+                (user_id, destination_id, start_dt, end_dt, budget, travel_style, visibility),
             )
         conn.commit()
         flash("Trip added!", "success")
@@ -572,8 +597,7 @@ def my_trips():
                 "dates": f"{t['start_date']:%d %b} – {t['end_date']:%d %b %Y}",
                 "upcoming": t["is_upcoming"],
                 "matches": sum(1 for m in t["matches"] if m["status"] == "accepted"),
-                # the trip page only shows public trips
-                "url": url_for("trips.get_trip", trip_id=t["trip_id"]) if t["visibility"] == "public" else None,
+                "url": url_for("trips.get_trip", trip_id=t["trip_id"]),
             }
         )
 
@@ -674,14 +698,9 @@ def edit_trip(trip_id):
                 if start_dt < today and start_dt != trip["start_date"]:
                     errors.append("Start date can't be in the past.")
 
-            budget = None
-            if form["budget"]:
-                try:
-                    budget = Decimal(form["budget"])
-                    if budget < 0 or budget >= Decimal(100000000):
-                        errors.append("Budget must be between 0 and 99,999,999.")
-                except InvalidOperation:
-                    errors.append("Budget must be a number.")
+            budget, budget_error = read_budget(form["budget"])
+            if budget_error:
+                errors.append(budget_error)
 
             if form["travel_style"] not in TRAVEL_STYLES:
                 errors.append("Please choose a travel style.")

@@ -23,7 +23,9 @@
 {% endmacro %}
 
 {% macro overlap_list() %}
-  {% if is_own_trip %}
+  {% if is_own_trip and visibility == "private" %}
+    <p class="hint">This trip is private, only you can see it. You can make it public on the <a href="{{ url_for('trips.edit_trip', trip_id=trip_id) }}">edit page</a>.</p>
+  {% elif is_own_trip %}
     <p class="hint">This is your trip. Other travelers can send you match requests from this page.</p>
   {% elif overlaps %}
     <h2>Your overlapping trips</h2>

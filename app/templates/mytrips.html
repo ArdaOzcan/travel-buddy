@@ -57,9 +57,7 @@
       </div>
 
       <div class="tt-actions">
-        {% if t.visibility == "public" %}
-          <a class="btn-link" href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">Details</a>
-        {% endif %}
+        <a class="btn-link" href="{{ url_for('trips.get_trip', trip_id=t.trip_id) }}">Details</a>
         {% if t.is_upcoming %}
           <a class="btn-link" href="{{ url_for('trips.edit_trip', trip_id=t.trip_id) }}">Edit</a>
         {% endif %}
@@ -114,7 +112,7 @@
         points.forEach(function (p) {
           var html = "<b>" + TBMap.esc(p.city) + "</b>, " + TBMap.esc(p.country) + "<br>" + TBMap.esc(p.dates)
             + "<br>" + (p.upcoming ? "Upcoming" : "Past") + " · " + p.matches + " match" + (p.matches === 1 ? "" : "es")
-            + (p.url ? '<br><a href="' + p.url + '">Trip page</a>' : "<br><span class=\"muted\">Private trip</span>");
+            + '<br><a href="' + p.url + '">Trip page</a>';
           L.marker([p.lat, p.lng], { icon: TBMap.pin(p.upcoming ? "" : "is-past") }).addTo(map).bindPopup(html);
         });
         if (all.length === 1) map.setView(all[0], 6);
