@@ -16,7 +16,14 @@
       {% if mine %}
         <div class="bubble mine">
           <div class="text">{{ m.content }}</div>
-          <div class="bubble-foot"><span class="time">{{ m.sent_at.strftime("%H:%M") }}</span></div>
+          <div class="bubble-foot">
+            <span class="time">{{ m.sent_at.strftime("%H:%M") }}</span>
+            <form class="unsend" method="POST"
+                  action="{{ url_for('group_chat.unsend', trip_id=trip.trip_id, message_id=m.trip_message_id) }}"
+                  onsubmit="return confirm('Unsend this message? It will be removed for the whole group.');">
+              <button type="submit">Unsend</button>
+            </form>
+          </div>
         </div>
       {% else %}
         {# Others: initials + name on the first message of a run, so it's clear who wrote what #}
@@ -81,5 +88,12 @@
     function updateButton() { btn.disabled = box.value.trim() === ""; }
     box.addEventListener("input", updateButton);
     updateButton();
+
+    // enter sends, shift+enter makes a new line
+    box.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      if (!e.repeat && box.value.trim()) box.form.requestSubmit();
+    });
   </script>
 {% endblock %}

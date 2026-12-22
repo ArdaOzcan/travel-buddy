@@ -75,6 +75,14 @@
   </form>
 
   <script>
+    // enter sends, shift+enter makes a new line
+    var msgBox = document.getElementById("msg");
+    msgBox.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      if (!e.repeat && msgBox.value.trim()) msgBox.form.requestSubmit();
+    });
+
     // Edit opens the form inside the bubble; Cancel or Escape closes it and restores the text.
     document.querySelectorAll(".chat .bubble.mine").forEach(function (bubble) {
       var form = bubble.querySelector(".bubble-edit");

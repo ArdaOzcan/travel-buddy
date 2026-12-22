@@ -47,6 +47,24 @@
           </select>
         </div>
 
+        {# optional fields stay closed, so the form is still one line #}
+        <details class="ts-more">
+          <summary>Budget and privacy <span>(optional)</span></summary>
+          <div class="ts-more-fields">
+            <div class="ts-field">
+              <label for="budget">Budget in USD</label>
+              <input id="budget" type="number" name="budget" min="0" max="99999999" step="0.01" placeholder="e.g. 1500">
+            </div>
+            <div class="ts-field">
+              <label for="visibility">Who can see this trip</label>
+              <select id="visibility" name="visibility">
+                <option value="public">Public: travelers can find and match it</option>
+                <option value="private">Private: only you</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
         <button type="submit" class="ts-submit">Add trip</button>
       </form>
 
