@@ -1,6 +1,6 @@
 import os
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, session
 
 from .activity import activity_bp
 from .admin import admin_bp
@@ -22,6 +22,14 @@ app.secret_key = os.getenv("JWT_SECRET_KEY", "dev-secret-key")
 # Profile photos: the |photo_src filter in templates and the small avatar in the menu.
 app.add_template_filter(photo_src, "photo_src")
 app.context_processor(inject_nav_user)
+
+
+@app.after_request
+def dont_cache_pages(response):
+    # without this, the back button shows the old pages after logout
+    if session.get("user_id") and response.mimetype == "text/html":
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _wants_json_response() -> bool:
